@@ -1,4 +1,7 @@
 import { generateOnDevice } from './browser-ai';
+import { readPdf } from './pdf-browser';
+import { rankPassages, tokens } from './pdf-retrieval';
+import { encodeInBrowser } from './semantic';
 
 const instructions = {
   lens: 'Answer clearly for a student. Use an example when helpful.',
@@ -8,56 +11,11 @@ const instructions = {
   projects: 'Suggest three feasible student projects. Give a goal, starter stack, first milestone, and a way to measure success. Do not invent citations.',
 };
 
-const stop = new Set('a an and are as at be by can do for from how i in is it of on or the to was were what when where which who why with you'.split(' '));
-
-function tokens(text) {
-  return (text.toLowerCase().match(/[\p{L}\p{N}_]+(?:\+\+|#|\.[\p{L}\p{N}_]+)?/gu) ?? [])
-    .filter((term) => (term.length > 1 || term === 'r' || term === 'c') && !stop.has(term));
-}
-
-let pdfLibrary;
-async function readPdf(file, signal) {
-  const { getDocument, GlobalWorkerOptions } = await (pdfLibrary ??= import('pdfjs-dist'));
-  const { default: workerSrc } = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
-  GlobalWorkerOptions.workerSrc = workerSrc;
-  signal.throwIfAborted();
-  const task = getDocument({ data: await file.arrayBuffer(), isEvalSupported: false, stopAtErrors: true });
-  try {
-    const pdf = await task.promise;
-    if (pdf.numPages > 60) throw new Error('Upload a PDF with 60 pages or fewer.');
-    const pages = [];
-    for (let page = 1; page <= pdf.numPages; page++) {
-      signal.throwIfAborted();
-      const contents = await (await pdf.getPage(page)).getTextContent();
-      const text = contents.items.map((item) => item.str ?? '').join(' ').replace(/\s+/g, ' ').trim().slice(0, 24_000);
-      if (text) pages.push({ page, text });
-    }
-    if (!pages.length) throw new Error('This PDF has no searchable text. Use a text-based PDF or paste the content.');
-    return pages;
-  } catch (error) {
-    if (signal.aborted) throw signal.reason;
-    if (error.name === 'PasswordException') throw new Error('Unlock the PDF before uploading it.');
-    if (error.name === 'InvalidPDFException') throw new Error('The PDF could not be read. Try another PDF or paste its text.');
-    throw error;
-  } finally {
-    await task.destroy();
-  }
-}
-
-function passages(pages, prompt) {
-  const query = new Set(tokens(prompt));
-  const ranked = [];
-  for (const { page, text } of pages) {
-    const words = text.split(/\s+/);
-    for (let start = 0; start < words.length; start += 130) {
-      const excerpt = words.slice(start, start + 170).join(' ').slice(0, 1_400);
-      const found = new Set(tokens(excerpt));
-      const score = [...query].filter((term) => found.has(term)).length;
-      ranked.push({ page, excerpt, score });
-      if (start + 170 >= words.length) break;
-    }
-  }
-  return ranked.sort((left, right) => right.score - left.score).slice(0, 4).map(({ page, excerpt }) => ({ page, excerpt }));
+export async function documentContext(task, file, options) {
+  const pages = file ? await readPdf(file, options) : [{ page: null, text: task.content.trim() }];
+  const embed = options.retrieval === 'hybrid' ? (texts) => encodeInBrowser(texts, options) : undefined;
+  const sources = task.tool === 'pdf' ? await rankPassages(pages, task.prompt, embed) : [];
+  return { sources, content: pages.map((page) => page.text).join('\n').slice(0, 25_000) };
 }
 
 function matchResume(resume, description) {
@@ -98,9 +56,7 @@ export async function runBrowserTool(task, file, options) {
       throw new Error('Upload a valid PNG, JPEG, or WebP image.');
     }
   }
-  const pages = file && !image ? await readPdf(file, signal) : [{ page: null, text: task.content.trim() }];
-  const sources = task.tool === 'pdf' ? passages(pages, task.prompt) : [];
-  const content = pages.map((page) => page.text).join('\n');
+  const { sources, content } = await documentContext(task, image ? null : file, options);
   signal.throwIfAborted();
   if (task.tool === 'ats') {
     const match = matchResume(content, task.job_description);

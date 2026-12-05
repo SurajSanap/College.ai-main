@@ -5,9 +5,9 @@ College.ai is an open-source workspace for studying, research, interview practic
 | Tool | What you can do |
 | --- | --- |
 | AI Lens | Ask a text question on-device or attach a PNG, JPEG, or WebP image with a configured cloud model. |
-| Ask your PDF | Ask questions about a searchable PDF or pasted text and inspect the retrieved passages. |
+| Ask your PDF | Ask questions about a text PDF, an English or Japanese scan, or pasted text. Inspect page citations and try optional hybrid search for English text. |
 | Resume Analyzer and ATS Match | Get edit suggestions and compare a resume with up to 30 frequent terms from a job description. |
-| AI Interview | Practice in English or Japanese. Compatible browsers support dictation and reading replies aloud. |
+| AI Interview | Practice in English or Japanese with streaming on-device replies, interruptible speech controls, and a downloadable coaching report. |
 | Job Tracker | Save applications and update their status in your browser. Export or import a JSON backup. |
 | Contest Calendar | See upcoming Codeforces contests and open the contest pages for LeetCode, CodeChef, and GeeksforGeeks. |
 | Project & Paper Lab | Generate project plans and search Crossref for real papers by DOI. |
