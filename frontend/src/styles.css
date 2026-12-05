@@ -306,6 +306,8 @@ textarea { resize: vertical; min-height: 80px; }
 .model-setup-status p { margin: 2px 0 0; }
 .model-setup-status progress { width: min(100%, 180px); height: .5rem; display: block; margin: 5px 0; accent-color: var(--accent); }
 .model-setup button { flex-shrink: 0; }
+.interview-option { display: flex; align-items: center; gap: 8px; font-size: .875rem; color: var(--text); }
+.interview-option input[type='checkbox'] { width: 16px; accent-color: var(--accent); }
 
 @media (max-width: 1115px) {
   .app-shell { grid-template-columns: 205px minmax(0, 1fr); }

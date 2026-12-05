@@ -12,7 +12,26 @@ Follow the [quick start](README.md#quick-start) to install dependencies. For fro
 | `backend/providers.py` | Server-side Gemini and OpenAI adapters |
 | `backend/catalog.py` | Codeforces and Crossref API adapters |
 
-PDF and image uploads accept up to 8 MB. PDFs must have searchable text and at most 60 pages. Ask your PDF ranks excerpts by query term relevance and returns their source pages. ATS Match reports keyword overlap for editing purposes. For interviews, typed questions and answers work across supported browsers. Dictation and read-aloud depend on browser support and microphone permissions.
+PDF and image uploads accept up to 8 MB. PDF uploads support up to 60 total pages and up to 12 scanned pages per request. Choose English or Japanese for scanned text. The browser downloads the selected OCR language on first use and runs recognition locally. Page citations use the page's position in the uploaded document. For cloud PDF Q&A, the browser sends the retrieved excerpts and their page labels to the selected provider.
+
+### PDF retrieval evaluation
+
+The [citation set](frontend/evaluation/citation-examples.json) contains 15 questions over three short, synthetic English documents. A hit means a result points to a labeled source page. Run `npm run eval:retrieval` from `frontend` to reproduce the comparison with the pinned MiniLM encoder.
+
+| Search | Top result | First three results | Mean reciprocal rank at 4 |
+| --- | ---: | ---: | ---: |
+| Keyword overlap | 8/15 | 12/15 | 0.678 |
+| Keyword and MiniLM hybrid | 13/15 | 15/15 | 0.933 |
+
+Hybrid search combines keyword and semantic ranks. It scores at most 160 candidate passages and downloads English embedding weights on first use. Keyword search remains the default because the evaluation covers a small English sample and keyword search has no model loading delay. This test measures retrieval and page labels. Answer accuracy and OCR quality are outside its measurements.
+
+### Interview voice evaluation
+
+The interview uses browser dictation, on-device text streaming, and optional read-aloud. English and Japanese use the selected browser speech locale. Press **Stop reply** to interrupt generation, or start dictation to stop active playback. The report download contains completed coaching turns and the user's answers. Browser dictation may use a speech service from the browser vendor.
+
+[OpenAI Realtime](https://developers.openai.com/api/docs/guides/realtime-conversations) offers full-duplex audio over WebRTC, with voice-activity detection and support for interrupting playback. It would require provider credentials, send audio to the provider, and incur usage charges. The shipped turn-based approach keeps generated text on-device, works without credentials, and lets users review the dictation before submitting. The hosted voice provider comparison is based on published capabilities. Browser microphone behavior varies by platform.
+
+ATS Match reports keyword overlap for editing purposes.
 
 ## Run the checks
 

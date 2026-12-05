@@ -40,11 +40,9 @@ function dispatch({ data }) {
       request.reject(new Error(data.message));
     }
   } else if (generation) {
-    if (data.type === 'status') {
-      generation.onProgress(data);
-      return;
-    }
-    if (data.type === 'answer') generation.resolve(data.answer);
+    if (data.type === 'status') generation.onProgress?.(data);
+    else if (data.type === 'chunk') generation.onChunk?.(data.text);
+    else if (data.type === 'answer') generation.resolve(data.answer);
     else generation.reject(new Error(data.message));
   }
 }
@@ -96,28 +94,33 @@ async function waitForSetup(signal) {
   }
 }
 
-export async function generateOnDevice(messages, { signal, onProgress }) {
+export async function generateOnDevice(messages, { signal, onProgress, onChunk }) {
   await waitForSetup(signal);
+  if (generation?.interrupted) await generation.done;
+  if (snapshot.phase !== 'ready') await waitForSetup(signal);
   signal.throwIfAborted();
   if (generation) throw new Error('On-device AI is answering another request. Try again when it finishes.');
 
   return new Promise((resolve, reject) => {
+    let finish;
+    const done = new Promise((settled) => { finish = settled; });
     function clear() {
       signal.removeEventListener('abort', abort);
       generation = undefined;
+      finish();
     }
     function abort() {
-      clear();
-      stopWorker();
-      setSetup({ phase: 'idle' });
+      signal.removeEventListener('abort', abort);
+      generation = { done, interrupted: true, resolve: clear, reject: clear };
+      worker.postMessage({ type: 'interrupt' });
       reject(signal.reason);
     }
     generation = {
-      onProgress,
+      onProgress, onChunk,
       resolve: (answer) => { clear(); resolve(answer); },
       reject: (error) => { clear(); reject(error); },
     };
     signal.addEventListener('abort', abort, { once: true });
-    worker.postMessage({ type: 'generate', messages });
+    worker.postMessage({ type: 'generate', messages, stream: Boolean(onChunk) });
   });
 }

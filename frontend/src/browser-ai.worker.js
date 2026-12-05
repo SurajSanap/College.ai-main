@@ -1,17 +1,15 @@
-import { env, pipeline } from '@huggingface/transformers';
-
-env.allowLocalModels = false;
-env.backends.onnx.wasm.numThreads = 1;
-if (import.meta.env.MODE === 'hosted') {
-  env.backends.onnx.wasm.wasmPaths = {
-    wasm: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/ort-wasm-simd-threaded.asyncify.wasm',
-  };
-}
+import './onnx-browser';
+import { InterruptableStoppingCriteria, pipeline, TextStreamer } from '@huggingface/transformers';
 
 const checkpoint = 'onnx-community/Qwen2.5-0.5B-Instruct';
 let generator;
+let stopping;
 
-self.onmessage = async ({ data: { type, messages } }) => {
+self.onmessage = async ({ data: { type, messages, stream } }) => {
+  if (type === 'interrupt') {
+    stopping?.interrupt();
+    return;
+  }
   try {
     if (type === 'prepare') {
       generator = await pipeline('text-generation', checkpoint, {
@@ -26,7 +24,14 @@ self.onmessage = async ({ data: { type, messages } }) => {
       return;
     }
     self.postMessage({ type: 'status', message: 'Writing an answer on this device…' });
-    const [output] = await generator(messages, { max_new_tokens: 192, do_sample: false, return_full_text: false });
+    stopping = new InterruptableStoppingCriteria();
+    const streamer = stream ? new TextStreamer(generator.tokenizer, {
+      skip_prompt: true, skip_special_tokens: true,
+      callback_function: (text) => { if (text) self.postMessage({ type: 'chunk', text }); },
+    }) : undefined;
+    const [output] = await generator(messages, {
+      max_new_tokens: 192, do_sample: false, return_full_text: false, stopping_criteria: stopping, streamer,
+    });
     const generated = output.generated_text;
     const answer = typeof generated === 'string' ? generated : generated.at(-1)?.content;
     if (!answer?.trim()) throw new Error('The model returned an empty answer.');
@@ -34,5 +39,7 @@ self.onmessage = async ({ data: { type, messages } }) => {
   } catch (error) {
     console.error('On-device inference failed', error);
     self.postMessage({ type: 'error', message: 'On-device AI could not finish. Check your connection and available memory, then retry or choose Demo mode.' });
+  } finally {
+    stopping = undefined;
   }
 };

@@ -34,6 +34,11 @@ class Message(BaseModel):
     content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4_000)]
 
 
+class RetrievedPassage(BaseModel):
+    page: Annotated[int, Field(ge=1, le=60)] | None
+    excerpt: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1_400)]
+
+
 class ToolInput(BaseModel):
     tool: Literal['lens', 'pdf', 'resume', 'ats', 'interview', 'projects']
     model: str = Field(default='demo', max_length=30)
@@ -43,6 +48,7 @@ class ToolInput(BaseModel):
     role: Annotated[str, StringConstraints(strip_whitespace=True, max_length=140)] = ''
     language: Literal['en-US', 'ja-JP'] = 'en-US'
     history: list[Message] = Field(default_factory=list, max_length=12)
+    retrieved_sources: list[RetrievedPassage] = Field(default_factory=list, max_length=4)
 
 
 class LimitBody:
@@ -165,15 +171,19 @@ async def run(request: Request, payload: Annotated[str, Form()], file: Annotated
         raise HTTPException(422, 'Enter a question or topic to continue.')
     if task.tool == 'interview' and (not task.role or (task.history and not task.prompt)):
         raise HTTPException(422, 'Enter an interview role and answer the current question.')
+    if task.retrieved_sources and (task.tool != 'pdf' or file):
+        raise HTTPException(422, 'Provide retrieved passages only for a PDF question without a file upload.')
     pages, image = await attachment(file, task.tool)
     document = task.tool in {'pdf', 'ats', 'resume'}
     content = '\n'.join(text for _, text in pages)[:25_000] if pages else task.content
-    if document and not content:
+    if document and not (content or task.retrieved_sources):
         raise HTTPException(422, 'Upload a PDF or paste your text.')
     if task.tool == 'ats' and not task.job_description:
         raise HTTPException(422, 'Paste the job description to calculate a match.')
 
-    sources = await run_in_threadpool(passages, pages or [(None, content)], task.prompt) if task.tool == 'pdf' else []
+    sources = [source.model_dump() for source in task.retrieved_sources]
+    if task.tool == 'pdf' and not sources:
+        sources = await run_in_threadpool(passages, pages or [(None, content)], task.prompt)
     match = match_resume(content, task.job_description) if task.tool == 'ats' else None
     if model.id == 'demo':
         answer = demo_reply(task, sources, match, image is not None)
