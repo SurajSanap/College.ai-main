@@ -130,17 +130,28 @@ const contestSites = [
   { name: 'GeeksforGeeks', url: 'https://www.geeksforgeeks.org/events/' },
 ];
 
-export function ContestCalendar() {
+async function getContestFeed(backend, signal) {
+  if (backend) return request('/api/contests', { signal });
+  const data = await request('https://codeforces.com/api/contest.list?gym=false', { signal });
+  if (data.status !== 'OK') throw new Error('Contest feed unavailable');
+  const events = data.result.filter((item) => item.phase === 'BEFORE' && Number.isFinite(item.startTimeSeconds))
+    .sort((first, second) => first.startTimeSeconds - second.startTimeSeconds).slice(0, 12)
+    .map((item) => ({ name: item.name, starts: item.startTimeSeconds * 1000, duration: Math.round(item.durationSeconds / 60), url: `https://codeforces.com/contest/${Number(item.id)}` }));
+  return { events, live: true };
+}
+
+export function ContestCalendar({ backend }) {
   const [feed, setFeed] = useState(null);
   const [refresh, setRefresh] = useState(0);
   const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   useEffect(() => {
     const controller = new AbortController();
-    request('/api/contests', { signal: controller.signal }).then(setFeed).catch(() => {
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]);
+    getContestFeed(backend, signal).then(setFeed).catch(() => {
       if (!controller.signal.aborted) setFeed({ live: false, events: [] });
     });
     return () => controller.abort();
-  }, [refresh]);
+  }, [backend, refresh]);
   return <div className="tool-layout">
     <section className="panel result-panel" aria-labelledby="contests-heading"><div className="panel-heading"><h2 id="contests-heading"><CalendarDays size={20} /> Upcoming on Codeforces</h2><span className="status-pill">{!feed ? 'Loading' : feed.live ? 'Live feed' : 'Feed unavailable'}</span></div>
       {!feed ? <p role="status">Fetching upcoming contests…</p> : !feed.live ? <div className="field"><p>The feed could not be reached. Check the platform directly or try again.</p><button className="button ghost" onClick={() => { setFeed(null); setRefresh(refresh + 1); }}>Retry feed</button></div> : feed.events.length ? <div className="result-list">{feed.events.map((event) => <a href={event.url} key={event.url} target="_blank" rel="noreferrer"><span><strong>{event.name}</strong><small>{dateFormat.format(new Date(event.starts))} · {event.duration} min</small></span><ArrowUpRight size={17} /></a>)}</div> : <p>No upcoming contests are listed yet.</p>}

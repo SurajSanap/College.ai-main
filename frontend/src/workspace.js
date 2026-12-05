@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 
 export const themes = [
+  { id: 'porcelain', name: 'Porcelain', color: '#b6a9fc', mood: 'Pearl and periwinkle' },
   { id: 'endgame', name: 'Endgame', color: '#a080ff', mood: 'Violet rift' },
   { id: 'infinity-war', name: 'Infinity War', color: '#f6ad50', mood: 'Golden horizon' },
   { id: 'doomsday', name: 'Doomsday', color: '#5fe7b0', mood: 'Emerald eclipse' },
@@ -24,6 +25,7 @@ export const tools = [
 export const destinations = [{ id: 'home', title: 'Command Center', icon: LayoutGrid }, ...tools];
 export const categories = ['Study', 'Career', 'Explore'];
 export const demoModel = { id: 'demo', name: 'Demo mode', available: true };
+export const browserModel = { id: 'browser', name: 'On-device AI', model: 'Qwen 2.5', available: typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined' };
 let nextPrompt = '';
 
 export function stagePrompt(prompt) {
