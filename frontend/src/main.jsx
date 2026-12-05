@@ -1,0 +1,188 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, CircleHelp, GitFork,
+  Menu, Palette, Search, Sparkles, X,
+} from 'lucide-react';
+import '@fontsource-variable/manrope/wght.css';
+import '@fontsource-variable/space-grotesk/wght.css';
+import { categories, demoModel, destinations, readLocal, request, themes, tools, writeLocal } from './workspace';
+import { AiTool } from './tools';
+import { ContestCalendar, JobTracker, PromptLibrary } from './utilities';
+import './styles.css';
+
+const repo = 'https://github.com/SurajSanap/College.ai-main';
+
+function activePage() {
+  const id = window.location.hash.slice(1);
+  return destinations.find((item) => item.id === id) ?? destinations[0];
+}
+
+function Brand() {
+  return <a className="brand" href="#home" aria-label="College.ai home">
+    <span className="brand-icon"><Sparkles size={20} aria-hidden="true" /></span>
+    <span>College<span className="brand-ai">.ai</span><small>STUDENT WORKSPACE</small></span>
+  </a>;
+}
+
+function Sidebar({ page, open, dismiss }) {
+  const link = ({ id, title, icon: Icon }) => <a key={id} href={`#${id}`} onClick={dismiss} aria-current={page.id === id ? 'page' : undefined}><Icon size={17} aria-hidden="true" />{title}</a>;
+  return <>
+    {open && <button className="nav-overlay" onClick={dismiss} aria-label="Close navigation" />}
+    <aside className={`sidebar ${open ? 'sidebar-open' : ''}`}>
+      <Brand />
+      <nav aria-label="Workspace" id="workspace-nav">
+        <div className="nav-group"><p>Workspace</p>{link(destinations[0])}</div>
+        {categories.map((category) => <div className="nav-group" key={category}><p>{category}</p>{tools.filter((tool) => tool.category === category).map(link)}</div>)}
+      </nav>
+      <div className="sidebar-bottom">
+        <a href={`${repo}#quick-start`} target="_blank" rel="noreferrer"><CircleHelp size={17} /> Help &amp; setup <ArrowUpRight size={14} /></a>
+        <a href={repo} target="_blank" rel="noreferrer"><GitFork size={17} /> GitHub <ArrowUpRight size={14} /></a>
+      </div>
+    </aside>
+  </>;
+}
+
+function ThemePicker({ current, onChange }) {
+  const picker = useRef(null);
+  useEffect(() => {
+    function closeOutside(event) {
+      if (picker.current && !picker.current.contains(event.target)) picker.current.open = false;
+    }
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, []);
+  return <details className="theme-picker" ref={picker} onKeyDown={(event) => {
+    if (event.key === 'Escape') {
+      picker.current.open = false;
+      picker.current.querySelector('summary').focus();
+    }
+  }}>
+    <summary title="Change theme"><Palette size={16} aria-hidden="true" /><span>{current.name}</span><ChevronDown size={14} aria-hidden="true" /></summary>
+    <div className="theme-options">
+      <p>Choose a theme</p>
+      {themes.map((theme) => <button type="button" key={theme.id} aria-pressed={theme.id === current.id} onClick={() => {
+        onChange(theme.id);
+        picker.current.open = false;
+        picker.current.querySelector('summary').focus();
+      }}><span className="theme-swatch" style={{ '--swatch': theme.color }} /><span>{theme.name}<small>{theme.mood}</small></span>{theme.id === current.id && <span className="theme-check" aria-hidden="true">✓</span>}</button>)}
+    </div>
+  </details>;
+}
+
+function ToolSearch({ dialog }) {
+  const [query, setQuery] = useState('');
+  const matches = destinations.filter((entry) => `${entry.title} ${entry.category ?? ''} ${entry.description ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()));
+  return <dialog ref={dialog} className="search-dialog" aria-label="Search workspace tools" onClose={() => setQuery('')} onClick={(event) => {
+    if (event.target === dialog.current) dialog.current.close();
+  }}>
+    <div className="search-dialog-inner">
+      <div className="search-field"><Search size={20} aria-hidden="true" /><input type="search" autoFocus placeholder="Find a tool…" aria-label="Find a tool" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => {
+        if (event.key === 'Enter' && matches.length) {
+          window.location.hash = matches[0].id;
+          dialog.current.close();
+        }
+      }} /><button className="icon-button" aria-label="Close search" onClick={() => dialog.current.close()}><X size={17} /></button></div>
+      <div className="search-results">{matches.length ? matches.map(({ id, title, icon: Icon }) => <a key={id} href={`#${id}`} onClick={() => dialog.current.close()}><Icon size={18} />{title}<ArrowUpRight size={15} /></a>) : <p>No tools match your search.</p>}</div>
+    </div>
+  </dialog>;
+}
+
+function Dashboard({ theme, models }) {
+  const [category, setCategory] = useState('All tools');
+  const available = models.filter((model) => model.id !== 'demo' && model.available);
+  const filtered = category === 'All tools' ? tools : tools.filter((tool) => tool.category === category);
+  return <>
+    <section className="hero" aria-labelledby="hero-title">
+      <div className="hero-content">
+        <p className="eyebrow"><span className="live-dot" /> YOUR ACADEMIC COMMAND CENTER</p>
+        <h1 id="hero-title">Your next move<br /> <em>starts here.</em></h1>
+        <p className="hero-copy">Study smarter, prep for your next role, and build what comes next. Your tools are ready when you are.</p>
+        <div className="hero-actions"><a className="button primary" href="#lens"><Sparkles size={17} /> Open AI Lens <ArrowRight size={16} /></a><button className="button ghost" onClick={() => document.getElementById('tool-grid').scrollIntoView()}><ArrowDown size={16} /> Browse tools</button></div>
+      </div>
+      <div className="hero-coordinate" aria-hidden="true"><span /> {theme.mood}</div>
+    </section>
+
+    <section id="tool-grid" className="tool-section" aria-labelledby="tools-heading">
+      <div className="section-top">
+        <div><h2 id="tools-heading">Workspace tools</h2><p>Pick up where you left off or start something new.</p></div>
+        <div className="filter-group" aria-label="Filter tools">{['All tools', ...categories].map((item) => <button type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}>{item}</button>)}</div>
+      </div>
+      <div className="tool-grid">
+        {filtered.map(({ id, title, description, icon: Icon, color, category: group }) => <a className={`tool-card color-${color}`} key={id} href={`#${id}`}>
+          <div className="card-top"><span className="tool-icon"><Icon size={21} strokeWidth={1.8} aria-hidden="true" /></span><ArrowUpRight className="card-arrow" size={18} aria-hidden="true" /></div>
+          <h3>{title}</h3><p>{description}</p><span className="tool-category">{group}</span>
+        </a>)}
+      </div>
+    </section>
+    <footer className="dashboard-footer"><span><span className="live-dot" /> {available.length ? `${available.length} live models available` : 'Demo mode available'}</span><a href={`${repo}/milestones`} target="_blank" rel="noreferrer">Project roadmap <ArrowUpRight size={14} /></a></footer>
+  </>;
+}
+
+function App() {
+  const [page, setPage] = useState(activePage);
+  const [themeId, setThemeId] = useState(() => readLocal('theme', 'endgame'));
+  const [models, setModels] = useState([demoModel]);
+  const [backend, setBackend] = useState('connecting');
+  const [navOpen, setNavOpen] = useState(false);
+  const dialog = useRef(null);
+  const main = useRef(null);
+  const theme = themes.find((item) => item.id === themeId) ?? themes[0];
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme.id;
+    writeLocal('theme', theme.id);
+  }, [theme.id]);
+  useEffect(() => {
+    const controller = new AbortController();
+    request('/api/models', { signal: controller.signal }).then((list) => {
+      setModels(list);
+      setBackend('ready');
+    }).catch((error) => {
+      if (error.name !== 'AbortError') setBackend('offline');
+    });
+    return () => controller.abort();
+  }, []);
+  useEffect(() => {
+    function navigate() {
+      setPage(activePage());
+      setNavOpen(false);
+      window.scrollTo(0, 0);
+      main.current.focus({ preventScroll: true });
+    }
+    function keyboard(event) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (!dialog.current.open) dialog.current.showModal();
+      }
+      if (event.key === 'Escape') setNavOpen(false);
+    }
+    window.addEventListener('hashchange', navigate);
+    window.addEventListener('keydown', keyboard);
+    return () => {
+      window.removeEventListener('hashchange', navigate);
+      window.removeEventListener('keydown', keyboard);
+    };
+  }, []);
+  useEffect(() => { document.title = `${page.title} | College.ai`; }, [page.title]);
+
+  return <div className="app-shell">
+    <a className="skip-link" href="#workspace-main" onClick={(event) => { event.preventDefault(); main.current.focus(); }}>Skip to content</a>
+    <Sidebar page={page} open={navOpen} dismiss={() => setNavOpen(false)} />
+    <div className="workspace">
+      <header className="topbar">
+        <div className="breadcrumbs"><button type="button" className="icon-button mobile-menu" aria-label={navOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={navOpen} aria-controls="workspace-nav" onClick={() => setNavOpen(!navOpen)}>{navOpen ? <X size={21} /> : <Menu size={21} />}</button><span>Workspace</span><b>/</b><strong>{page.title}</strong></div>
+        <div className="topbar-actions"><button type="button" className="search-trigger" aria-label="Search tools" onClick={() => dialog.current.showModal()}><Search size={16} /><span>Search tools</span><kbd>Ctrl K</kbd></button><ThemePicker current={theme} onChange={setThemeId} /></div>
+      </header>
+      <main className="main" id="workspace-main" ref={main} tabIndex={-1}>
+        {page.id === 'home' ? <Dashboard theme={theme} models={models} /> : <>
+          <a className="back-link" href="#home"><ArrowLeft size={15} /> Command Center</a>
+          <header className={`tool-header color-${page.color}`}><span className="tool-icon"><page.icon size={25} /></span><div><h1>{page.title}</h1><p>{page.description}</p></div></header>
+          {page.id === 'jobs' ? <JobTracker /> : page.id === 'contests' ? <ContestCalendar /> : page.id === 'prompts' ? <PromptLibrary /> : <AiTool key={page.id} tool={page} models={models} backend={backend} />}
+        </>}
+      </main>
+    </div>
+    <ToolSearch dialog={dialog} />
+  </div>;
+}
+
+createRoot(document.getElementById('root')).render(<App />);

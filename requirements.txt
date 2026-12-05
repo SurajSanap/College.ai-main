@@ -1,35 +1,7 @@
-streamlit  # Frontend
-google-generativeai  # For Google Gemini
-python-dotenv  # To load all env variable
-langchain  # Read the pdf
-PyPDF2  # Reading pdf
-faiss-cpu  # For parallel processing (CPU used because small files, GPU for large)
-langchain_google_genai  # with the help of Langchain, you can access API
-pdf2image
-poppler-utils
-streamlit_lottie
-spacy
-langchain-community
-beautifulsoup4
-numpy
-pandas
-Requests
-requests_html
-
-streamlit-webrtc
-aiortc
-flask
-flask-socketio
-streamlit_chat
-
-streamlit-on-Hover-tabs
-httpx-oauth
-firebase-admin
-streamlit-authenticator
-
-gTTS
-speechrecognition
-langdetect
-googletrans
-openai
-Pillow
+fastapi==0.165.1
+httpx==0.28.1
+pillow>=12.2,<13
+pypdf==7.2.0
+python-dotenv>=1.2,<2
+python-multipart>=0.0.32,<0.1
+uvicorn>=0.49,<1
