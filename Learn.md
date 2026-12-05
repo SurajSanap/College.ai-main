@@ -33,6 +33,10 @@ The interview uses browser dictation, on-device text streaming, and optional rea
 
 ATS Match reports keyword overlap for editing purposes.
 
+### Coaching profiles
+
+The browser and FastAPI share [six coaching profiles](frontend/src/coach-profiles.json). Each profile gives the existing model task-specific guidance and a worked response example. AI Lens, PDF Q&A, and interviews can include relevant earlier turns. PDF follow-ups reuse the current document's extracted pages. Optional on-device ATS coaching explains the existing keyword score and uses resume evidence for editing suggestions. These profiles and retrieved notes are supplied at inference time.
+
 ## Run the checks
 
 With the Python environment active, run:

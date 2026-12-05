@@ -165,3 +165,109 @@ test('hybrid PDF search displays the selected passage with a citation', async ({
   await expect(page.getByRole('log').locator('.markdown')).toContainText('[Pasted text]');
   await expect(page.getByRole('log').locator('.markdown')).toContainText('Saturn has prominent rings.');
 });
+
+test('AI Lens keeps the composer in place when a conversation scrolls', async ({ page }) => {
+  await page.route('**/assets/browser-ai.worker-*.js', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `self.onmessage = ({ data }) => {
+      if (data.type === 'prepare') return self.postMessage({ type: 'ready' });
+      const answer = Array.from({ length: 45 }, (_, index) => 'Study example ' + (index + 1) + '.').join('\\n\\n');
+      self.postMessage({ type: 'answer', answer });
+    };`,
+  }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#lens');
+  const composer = page.getByLabel('Your question');
+  await composer.fill('Show me worked examples.');
+  const start = await composer.boundingBox();
+  await composer.press('Enter');
+  const log = page.getByRole('log', { name: 'Message history' });
+  await expect(log.getByText('Study example 45.')).toBeVisible();
+  await expect.poll(() => log.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThan(5);
+  const after = await composer.boundingBox();
+  expect(Math.abs(after.y - start.y)).toBeLessThan(5);
+  await log.evaluate((node) => { node.scrollTop = 0; });
+  const latest = page.getByRole('button', { name: 'Latest message' });
+  await expect(latest).toBeVisible();
+  await latest.click();
+  await expect(latest).toBeHidden();
+  await expect.poll(() => log.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+});
+
+test('memory and opt-in chat history survive reload, and a forgotten note is excluded', async ({ page }) => {
+  await page.route('**/assets/browser-ai.worker-*.js', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `self.onmessage = ({ data }) => {
+      if (data.type === 'prepare') return self.postMessage({ type: 'ready' });
+      const raw = data.messages.at(-1).content;
+      const notes = raw.startsWith('{') ? JSON.parse(raw).saved_notes : [];
+      const answer = notes?.length ? 'Context used: ' + notes.join(', ') : 'No notes included.';
+      self.postMessage({ type: 'answer', answer });
+    };`,
+  }));
+  await page.goto('/#lens');
+  const memory = page.locator('.memory-menu summary');
+  const composer = page.getByLabel('Your question');
+  const send = page.getByRole('button', { name: 'Send message' });
+  await memory.click();
+  await page.getByLabel('Keep this chat after reload').check();
+  await memory.click();
+  await composer.fill('Remember that I prefer worked examples');
+  await send.click();
+  await expect(page.getByText('Saved. You can review or forget the note under Memory.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Remember that I prefer worked examples')).toBeVisible();
+  await composer.fill('Explain calculus.');
+  await send.click();
+  await expect(page.getByText('Context used: I prefer worked examples')).toBeVisible();
+  await memory.click();
+  await page.getByRole('button', { name: 'Forget note: I prefer worked examples' }).click();
+  await memory.click();
+  await composer.fill('Explain integration.');
+  await send.click();
+  await expect(page.getByText('No notes included.')).toBeVisible();
+  await page.getByRole('button', { name: 'New chat' }).click();
+  await page.reload();
+  await expect(page.getByText('Start a conversation.')).toBeVisible();
+});
+
+test('saved notes reach an optional cloud model only after consent', async ({ page }) => {
+  await page.route('**/assets/browser-ai.worker-*.js', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `self.onmessage = ({ data }) => {
+      if (data.type === 'prepare') return self.postMessage({ type: 'ready' });
+      const note = JSON.parse(data.messages.at(-1).content).saved_notes[0];
+      self.postMessage({ type: 'answer', answer: 'On-device used: ' + note });
+    };`,
+  }));
+  await page.route('**/api/models', (route) => route.fulfill({ json: [
+    { id: 'openai', name: 'Cloud test model', model: 'test-model', provider: 'Test', available: true },
+  ] }));
+  const payloads = [];
+  await page.route('**/api/run', (route) => {
+    payloads.push(route.request().postData());
+    return route.fulfill({ json: { answer: 'Cloud answer ' + payloads.length, model: 'test-model', sources: [] } });
+  });
+  await page.goto('/#lens');
+  const memory = page.locator('.memory-menu summary');
+  await memory.click();
+  await page.getByLabel('Memory note').fill('Use Rust examples');
+  await page.getByRole('button', { name: 'Save note' }).click();
+  await memory.click();
+  const composer = page.getByLabel('Your question');
+  await composer.fill('What is a closure?');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.getByText('On-device used: Use Rust examples')).toBeVisible();
+  await page.getByLabel('Model', { exact: true }).selectOption('openai');
+  await composer.fill('What is a closure?');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.getByText('Cloud answer 1')).toBeVisible();
+  expect(payloads[0]).not.toContain('Use Rust examples');
+  await memory.click();
+  await page.getByLabel('Include saved notes with cloud models').check();
+  await memory.click();
+  await composer.fill('Can you give an example?');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.getByText('Cloud answer 2')).toBeVisible();
+  expect(payloads[1]).toContain('Use Rust examples');
+});

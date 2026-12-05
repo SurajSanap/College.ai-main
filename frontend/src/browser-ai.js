@@ -94,7 +94,7 @@ async function waitForSetup(signal) {
   }
 }
 
-export async function generateOnDevice(messages, { signal, onProgress, onChunk }) {
+export async function generateOnDevice(messages, { signal, onProgress, onChunk, maxTokens }) {
   await waitForSetup(signal);
   if (generation?.interrupted) await generation.done;
   if (snapshot.phase !== 'ready') await waitForSetup(signal);
@@ -121,6 +121,6 @@ export async function generateOnDevice(messages, { signal, onProgress, onChunk }
       reject: (error) => { clear(); reject(error); },
     };
     signal.addEventListener('abort', abort, { once: true });
-    worker.postMessage({ type: 'generate', messages, stream: Boolean(onChunk) });
+    worker.postMessage({ type: 'generate', messages, stream: Boolean(onChunk), maxTokens });
   });
 }
