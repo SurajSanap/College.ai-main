@@ -30,7 +30,8 @@ self.onmessage = async ({ data: { type, messages, stream, maxTokens = 192 } }) =
       callback_function: (text) => { if (text) self.postMessage({ type: 'chunk', text }); },
     }) : undefined;
     const [output] = await generator(messages, {
-      max_new_tokens: maxTokens, do_sample: false, return_full_text: false, stopping_criteria: stopping, streamer,
+      max_new_tokens: maxTokens, do_sample: false, repetition_penalty: 1.1,
+      return_full_text: false, stopping_criteria: stopping, streamer,
     });
     const generated = output.generated_text;
     const answer = typeof generated === 'string' ? generated : generated.at(-1)?.content;

@@ -42,6 +42,84 @@ test('ATS and Japanese interviews work without provider keys', async ({ page }) 
   await expect(page.getByText('あなた自身の役割は何でしたか？', { exact: false })).toBeVisible();
 });
 
+test('career tools produce evidence from a PDF without loading a model', async ({ page }) => {
+  const unexpected = [];
+  await page.route(/\/api\/run|\/assets\/browser-ai\.worker-.*\.js/, (route) => {
+    unexpected.push(route.request().url());
+    return route.abort();
+  });
+  const project = 'Developed a real-time industrial safety monitoring system using Python and Streamlit.';
+  const operators = `BT /F1 12 Tf 35 750 Td (EXPERIENCE) Tj 0 -24 Td (${project}) Tj 0 -24 Td (Designed LLM evals for a student research project.) Tj ET`;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${operators.length} >>\nstream\n${operators}\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((object, index) => {
+    const offset = pdf.length;
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return String(offset).padStart(10, '0');
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 6\n0000000000 65535 f \n${offsets.map((value) => value + ' 00000 n ').join('\n')}\ntrailer << /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  const resume = { name: 'test-resume.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf) };
+  await page.goto('/#resume');
+  await expect(page.getByLabel('Review method')).toHaveValue('review');
+  await page.locator('input[type=file]').setInputFiles(resume);
+  await page.getByLabel('Review focus').fill('Python engineer');
+  await page.getByRole('button', { name: 'Review resume' }).click();
+  const results = page.getByRole('region', { name: 'Results' });
+  await expect(results.getByText(project, { exact: true })).toBeVisible();
+  await expect(results.getByText(/Built a real-time industrial safety monitoring system.*Add one verified result/)).toBeVisible();
+  await expect(results.getByText(/look for alerts evaluated, sites covered, or detection time/)).toBeVisible();
+  await expect(results.getByRole('heading', { name: 'Connect a listed skill to a project' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'ATS Match' }).click();
+  await expect(page.getByRole('heading', { name: 'ATS Match', exact: true })).toBeVisible();
+  await page.locator('input[type=file]').setInputFiles(resume);
+  await expect(page.getByText(resume.name, { exact: true })).toBeVisible();
+  await page.getByLabel('Job description').fill([
+    'About the team', 'We build applied AI. We use AWS across all our teams.',
+    'Required qualifications', 'Python, model evaluation, and production deployments.',
+    'Preferred qualifications', 'K8s.', 'Benefits', 'An Excel workshop.',
+  ].join('\n'));
+  await page.getByRole('button', { name: 'Check match' }).click();
+  await expect(results.getByText('50%', { exact: true })).toBeVisible();
+  await expect(results.getByText('2 of 4 detected job skills appear in your resume.')).toBeVisible();
+  await results.getByText('Model evaluation', { exact: true }).click();
+  await expect(results.getByText('Designed LLM evals for a student research project.')).toBeVisible();
+  await expect(results.getByText('Production deployment', { exact: true })).toBeVisible();
+  await expect(results.getByText('Kubernetes', { exact: true })).toBeVisible();
+  await expect(results.getByText(/^(?:AWS|Excel|we|about)$/i)).toHaveCount(0);
+  expect(unexpected).toEqual([]);
+});
+
+test('career coaching requires readable advice grounded in the current resume', async ({ page }) => {
+  const resume = 'Built an incident dashboard in Python.';
+  await page.route('**/api/models', (route) => route.fulfill({
+    json: [{ id: 'openai', name: 'Configured model', model: 'test', provider: 'Test provider', available: true }],
+  }));
+  let answer = '{"work":"AWS","experience":["AWS","AWS","AWS","AWS","AWS"]';
+  await page.route('**/api/run', (route) => route.fulfill({ json: { answer, model: 'test' } }));
+  await page.goto('/#resume');
+  await page.getByLabel('Review method').selectOption('openai');
+  await page.getByLabel('Or paste your resume').fill(resume);
+  const submit = page.getByRole('button', { name: 'Review resume' });
+  const results = page.getByRole('region', { name: 'Results' });
+  await submit.click();
+  await expect(results.getByRole('status')).toContainText('Your browser completed the review.');
+  await expect(results.getByText(resume, { exact: true })).toBeVisible();
+  await expect(results.getByText('AWS', { exact: false })).toHaveCount(0);
+
+  answer = `> ${resume}\n\nAdd who used the dashboard and the incident response time it improved, if measured.`;
+  await submit.click();
+  await expect(results.getByRole('heading', { name: 'Model coaching' })).toBeVisible();
+  await expect(results.getByText('Add who used the dashboard', { exact: false })).toBeVisible();
+});
+
 test('mobile navigation and the local job tracker preserve status after reload', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');

@@ -6,7 +6,7 @@ College.ai is an open-source workspace for studying, research, interview practic
 | --- | --- |
 | AI Lens | Chat in a scrollable conversation, save learning preferences, or attach an image with a configured cloud model. |
 | Ask your PDF | Ask questions about a text PDF, an English or Japanese scan, or pasted text. Inspect page citations and try optional hybrid search for English text. |
-| Resume Analyzer and ATS Match | Get edit suggestions and compare a resume with up to 30 frequent terms from a job description. |
+| Resume Analyzer and ATS Match | Get edits tied to resume evidence and compare up to 30 recognized skills from a job posting. |
 | AI Interview | Practice in English or Japanese with streaming on-device replies, interruptible speech controls, and a downloadable coaching report. |
 | Job Tracker | Save applications and update their status in your browser. Export or import a JSON backup. |
 | Contest Calendar | See upcoming Codeforces contests and open the contest pages for LeetCode, CodeChef, and GeeksforGeeks. |
@@ -58,11 +58,13 @@ Open [College.ai at localhost:8000](http://127.0.0.1:8000). If port 8000 is busy
 
 **On-device AI** generates text with [Qwen 2.5 0.5B Instruct](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct) in a browser worker. Your first request downloads about 520 MB of model files. You can switch tools while the download runs and return to your answer. Keep the browser tab open. The browser may warn you before closing or reloading it. Your browser can cache the model for later visits. Prompts and uploaded documents stay on the device in this mode. A small model is best for short questions and may miss details. Full image analysis uses a configured cloud model.
 
-Choose **Demo mode** to use sample replies without downloading a model. The ATS keyword check runs immediately in your browser. Research paper searches send the search text to Crossref and the contest calendar fetches Codeforces data.
+**Resume Analyzer** and **ATS Match** default to **Local evidence review**. The browser highlights resume evidence and suggests edits without a generative model download or API key. ATS Match recognizes common skill names and aliases, prioritizes explicit requirements, and lets you inspect resume excerpts for matched skills. The percentage is coverage of the recognized skills in the posting. If none are recognized, the tool asks you to review the requirements manually. A configured cloud model can provide additional coaching.
+
+Choose **Demo mode** in the other AI tools to use sample replies. Research paper searches send the search text to Crossref and the contest calendar fetches Codeforces data.
 
 ## Chat and memory
 
-Open **Memory** in AI Lens to add or forget a study preference or goal. You can also send a message like `Remember that I prefer worked examples`. AI tools use a small selection of your saved notes for context. Enable **Keep this chat after reload** to keep the latest 60 messages in this browser. **New chat** clears the transcript. You can remove saved notes separately in the memory menu.
+Open **Memory** in AI Lens to add or forget a study preference or goal. You can also send a message like `Remember that I prefer worked examples`. Model-generated replies can use a small selection of your saved notes for context. Enable **Keep this chat after reload** to keep the latest 60 messages in this browser. **New chat** clears the transcript. You can remove saved notes separately in the memory menu.
 
 Saved notes reach a configured cloud model only when you enable **Include saved notes with cloud models**. Choosing a cloud model sends the current request and selected turns from the open conversation. PDF follow-ups reuse context for the current document in the open tab.
 

@@ -6,14 +6,18 @@ import { downloadInterviewReport } from './interview-report';
 import { relevantHistory, relevantNotes } from './assistant-context';
 import { readMemory, readSavedChat, rememberNote, saveLensChat, updateMemory } from './assistant-memory';
 import { Answer, Conversation, MemoryMenu } from './conversation';
+import { careerReport, skillLabel, usableCareerAdvice } from './career-review';
 
 const documentTools = ['pdf', 'resume', 'ats'];
 const conversationTools = ['lens', 'interview'];
+const localReview = { id: 'review', name: 'Local evidence review', available: true };
 const maxFile = 8 * 1024 * 1024;
 
 export function AiTool({ tool, models, backend, active }) {
   const vision = tool.id === 'lens';
-  const [preferred, setPreferred] = useState(() => readLocal('engine', 'browser'));
+  const career = tool.id === 'resume' || tool.id === 'ats';
+  const preferenceKey = career ? 'career-engine' : 'engine';
+  const [preferred, setPreferred] = useState(() => readLocal(preferenceKey, career ? 'review' : 'browser'));
   const [prompt, setPrompt] = useState('');
   const [content, setContent] = useState('');
   const [description, setDescription] = useState('');
@@ -34,7 +38,6 @@ export function AiTool({ tool, models, backend, active }) {
   const [pendingText, setPendingText] = useState('');
   const [retrieval, setRetrieval] = useState('keyword');
   const [ocrLanguage, setOcrLanguage] = useState('eng');
-  const [coaching, setCoaching] = useState(false);
   const speech = useRef(null);
   const playback = useRef(null);
   const isActive = useRef(active);
@@ -43,8 +46,9 @@ export function AiTool({ tool, models, backend, active }) {
   const documentCache = useRef(null);
   const input = useRef(null);
   const attachmentId = useId();
-  const model = models.find((item) => item.id === preferred && item.available) ?? models.find((item) => item.available);
-  const local = model.id === 'browser' || model.id === 'demo';
+  const choices = career ? [localReview, ...models.filter((item) => item.provider)] : models;
+  const model = choices.find((item) => item.id === preferred && item.available) ?? choices.find((item) => item.available);
+  const local = ['browser', 'demo', 'review'].includes(model.id);
   const isDocument = documentTools.includes(tool.id);
   const isConversation = conversationTools.includes(tool.id);
   const interview = tool.id === 'interview';
@@ -147,7 +151,7 @@ export function AiTool({ tool, models, backend, active }) {
     const notes = model.id !== 'demo' && includeMemory ? relevantNotes(saved.notes, question || role || description) : [];
     const task = {
       tool: tool.id, model: model.id, prompt, content, job_description: description, role, language,
-      history: messages, memory: notes, coaching,
+      history: messages, memory: notes,
     };
     try {
       const options = { signal: controller.signal, onProgress: setProgress, retrieval, ocrLanguage, documentCache };
@@ -166,7 +170,17 @@ export function AiTool({ tool, models, backend, active }) {
         }
         controller.signal.throwIfAborted();
         form.set('payload', JSON.stringify(task));
-        reply = await request('/api/run', { method: 'POST', body: form, signal: controller.signal });
+        const baseline = career ? careerReport(task, task.content) : null;
+        try {
+          reply = await request('/api/run', { method: 'POST', body: form, signal: controller.signal });
+          if (baseline) {
+            reply = usableCareerAdvice(reply.answer, task.content) ? { ...baseline, answer: reply.answer, model: reply.model }
+              : { ...baseline, notice: 'The selected model returned unusable coaching. Your browser completed the review.' };
+          }
+        } catch (failure) {
+          if (!baseline || controller.signal.aborted) throw failure;
+          reply = { ...baseline, notice: 'Cloud coaching was unavailable. Your browser completed the review.' };
+        }
       }
       controller.signal.throwIfAborted();
       const turn = [
@@ -268,17 +282,21 @@ export function AiTool({ tool, models, backend, active }) {
 
   if (!active) return null;
 
-  const modelPicker = <label className="field model-field">Model
-    <select aria-label="Model" value={model.id} onChange={(event) => {
+  const modelLabel = career ? 'Review method' : 'Model';
+  const modelPicker = <label className="field model-field">{modelLabel}
+    <select aria-label={modelLabel} value={model.id} onChange={(event) => {
       setPreferred(event.target.value);
-      writeLocal('engine', event.target.value);
+      writeLocal(preferenceKey, event.target.value);
     }} disabled={busy}>
-      {models.map((item) => <option key={item.id} value={item.id} disabled={!item.available}>{item.name}{item.model && item.id !== 'demo' ? ` · ${item.model}` : ''}{!item.available ? ' (unsupported here)' : ''}</option>)}
+      {choices.map((item) => <option key={item.id} value={item.id} disabled={!item.available}>{item.name}{item.model && item.id !== 'demo' ? ` · ${item.model}` : ''}{!item.available ? ' (unsupported here)' : ''}</option>)}
     </select>
   </label>;
   const engineNote = model.id === 'browser'
-    ? (tool.id === 'ats' && !coaching ? 'This keyword check runs instantly in your browser.' : 'On-device AI runs in your browser. The first run downloads about 520 MB.')
-    : model.id === 'demo' ? 'Demo mode uses sample replies.' : `This request and selected conversation context go to ${model.provider}.`;
+    ? 'On-device AI runs in your browser. The first run downloads about 520 MB.'
+    : model.id === 'review' ? 'The review runs in your browser without an API key or a generative model download.'
+      : model.id === 'demo' ? 'Demo mode uses sample replies.'
+        : career ? `Your resume, inputs, and selected context go to ${model.provider}.`
+          : `This request and selected context go to ${model.provider}.`;
 
   function selectAttachment(event) {
     const selected = event.target.files[0];
@@ -348,7 +366,6 @@ export function AiTool({ tool, models, backend, active }) {
         {tool.id === 'pdf' && <label className="field">Passage search<select value={retrieval} onChange={(event) => setRetrieval(event.target.value)} disabled={busy}><option value="keyword">Keyword search</option><option value="hybrid">Hybrid search (English, downloads a model)</option></select></label>}
         {isDocument && !file && <label className="field">{tool.id === 'pdf' ? 'Or paste document text' : 'Or paste your resume'}<textarea rows={4} maxLength={25_000} value={content} onChange={(event) => setContent(event.target.value)} placeholder="Paste your text here…" /></label>}
         {tool.id === 'ats' && <label className="field">Job description<textarea rows={5} required maxLength={10_000} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Paste the full job description…" /></label>}
-        {tool.id === 'ats' && model.id === 'browser' && <label className="interview-option"><input type="checkbox" checked={coaching} onChange={(event) => setCoaching(event.target.checked)} disabled={busy} /> Add AI coaching to the score</label>}
         {interview && <><label className="field">Role<input required maxLength={140} value={role} onChange={(event) => setRole(event.target.value)} disabled={busy || started} placeholder="e.g. Frontend engineering intern" /></label><label className="field">Language<select value={language} onChange={(event) => setLanguage(event.target.value)} disabled={busy || started}><option value="en-US">English</option><option value="ja-JP">Japanese</option></select></label></>}
         {tool.id !== 'ats' && (!interview || started) && <label className="field">{started ? 'Your answer' : tool.id === 'projects' ? 'Research topic' : tool.id === 'resume' ? 'Review focus' : 'Your question'}<textarea rows={started ? 5 : 4} maxLength={4000} value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder={started ? 'Type or dictate your response…' : tool.placeholder} /></label>}
         {started && !Recognition && <p className="field-note">Voice input is unavailable in this browser. You can type your reply.</p>}
@@ -372,11 +389,51 @@ export function AiTool({ tool, models, backend, active }) {
 }
 
 function Results({ result }) {
+  const { match, review } = result;
   return <>
-    {result.match && <div className="match-score"><strong>{result.match.score}%</strong><div><b>Keyword overlap</b><p>Up to 30 frequent job-description terms.</p></div></div>}
-    <Answer text={result.answer} />
-    {result.match && <div className="keyword-groups">{[['Matched terms', result.match.matched], ['Missing terms', result.match.missing]].map(([title, words]) => <div key={title}><h3>{title}</h3><div className="chips">{words.length ? words.map((word) => <span className="status-pill" key={word}>{word}</span>) : <span>None</span>}</div></div>)}</div>}
+    {match && <MatchReview match={match} />}
+    {review && <div className="resume-review">
+      {review.edits.map(({ title, excerpt, advice, rewrite }) => <article className="resume-edit" key={title}>
+        <h3>{title}</h3>
+        {excerpt && <blockquote>{excerpt}</blockquote>}
+        <p>{advice}</p>
+        {rewrite && <div className="resume-rewrite"><strong>Suggested wording</strong><p>{rewrite}</p></div>}
+      </article>)}
+      {review.signals.length > 0 && <div className="keyword-groups"><h3>Skills mentioned</h3><SkillChips skills={review.signals} /></div>}
+    </div>}
+    {result.notice && <p className="field-note" role="status">{result.notice}</p>}
+    {result.answer && <section className={match || review ? 'career-coaching' : undefined}>
+      {(match || review) && <h3>Model coaching</h3>}
+      <Answer text={result.answer} />
+    </section>}
     {result.sources.length > 0 && <section className="source-list"><h3>Retrieved passages</h3>{result.sources.map((source, index) => <details key={index}><summary>{source.page ? `Page ${source.page}` : 'Pasted text'} <span>· Passage {index + 1}</span></summary><p>{source.excerpt}</p></details>)}</section>}
+  </>;
+}
+
+function SkillChips({ skills }) {
+  return <div className="chips">{skills.map((skill) => <span className="status-pill" key={skill}>{skillLabel(skill)}</span>)}</div>;
+}
+
+function MatchReview({ match }) {
+  const { score, matched, missing, evidence } = match;
+  if (score === null) return <p className="field-note">This posting did not contain skills the checker recognizes. Try pasting the qualifications section or compare the requirements manually.</p>;
+  return <>
+    <div className="match-score"><strong>{score}%</strong><div><b>Recognized skill coverage</b><p>{matched.length} of {matched.length + missing.length} detected job skills appear in your resume.</p></div></div>
+    <div className="keyword-groups">
+      <section>
+        <h3>Found in your resume</h3>
+        {matched.length ? <ul className="skill-evidence">{matched.map((skill) => <li key={skill}>
+          {evidence[skill]
+            ? <details><summary>{skillLabel(skill)}</summary><blockquote>{evidence[skill]}</blockquote></details>
+            : <span className="status-pill">{skillLabel(skill)}</span>}
+        </li>)}</ul> : <p className="field-note">No recognized job skills were found in the resume.</p>}
+      </section>
+      {missing.length ? <section>
+        <h3>Skills to verify</h3>
+        <SkillChips skills={missing} />
+        <p className="field-note">If you have used one of these skills, add a bullet with the project, your contribution, and a result you can explain.</p>
+      </section> : <p className="field-note">Open each skill to check the evidence. If a skill only appears in a list, add an example of what you delivered with it.</p>}
+    </div>
   </>;
 }
 
