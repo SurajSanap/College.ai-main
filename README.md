@@ -1,13 +1,13 @@
 # College.ai
 
-College.ai is an open-source workspace for studying, research, interview practice, and job applications. The Command Center has three cinematic themes: **Endgame**, **Infinity War**, and **Doomsday**. Press **Ctrl+K** or **⌘K** to open any tool.
+College.ai is an open-source workspace for studying, research, interview practice, and job applications. It starts in **Porcelain**, a light theme, with **Endgame**, **Infinity War**, and **Doomsday** available in the theme picker. Press **Ctrl+K** or **⌘K** to open any tool.
 
 | Tool | What you can do |
 | --- | --- |
-| AI Lens | Ask a question or attach a PNG, JPEG, or WebP image. |
-| Ask your PDF | Ask questions about a searchable PDF or pasted text and inspect the retrieved passages. |
+| AI Lens | Ask a text question on-device or attach a PNG, JPEG, or WebP image with a configured cloud model. |
+| Ask your PDF | Ask questions about a text PDF, an English or Japanese scan, or pasted text. Inspect page citations and try optional hybrid search for English text. |
 | Resume Analyzer and ATS Match | Get edit suggestions and compare a resume with up to 30 frequent terms from a job description. |
-| AI Interview | Practice in English or Japanese. Compatible browsers support dictation and reading replies aloud. |
+| AI Interview | Practice in English or Japanese with streaming on-device replies, interruptible speech controls, and a downloadable coaching report. |
 | Job Tracker | Save applications and update their status in your browser. Export or import a JSON backup. |
 | Contest Calendar | See upcoming Codeforces contests and open the contest pages for LeetCode, CodeChef, and GeeksforGeeks. |
 | Project & Paper Lab | Generate project plans and search Crossref for real papers by DOI. |
@@ -17,28 +17,52 @@ College.ai is an open-source workspace for studying, research, interview practic
 
 You need Python 3.12 and Node.js 22.12 or later on a supported LTS release.
 
+If you already have a local checkout, run the setup commands from the repository root. For a fresh checkout, start here.
+
 ```sh
 git clone https://github.com/SurajSanap/College.ai-main.git
 cd College.ai-main
-python -m venv .venv
 ```
 
-Activate the environment with `.venv\Scripts\Activate.ps1` on Windows PowerShell or `source .venv/bin/activate` on macOS and Linux. Then run:
+### Windows PowerShell
+
+Run this once to install the dependencies, build the frontend, and start College.ai.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Push-Location frontend
+npm.cmd ci
+npm.cmd run build
+Pop-Location
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+After setup, use just the last command from the repository root to start the app again. Press **Ctrl+C** in the terminal to stop it.
+
+### macOS and Linux
 
 ```sh
-python -m pip install -r requirements.txt
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
 cd frontend
 npm ci
 npm run build
 cd ..
-python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open [College.ai](http://127.0.0.1:8000). Demo mode works without keys and labels its sample replies. ATS overlap and PDF passage ranking run locally. The contest feed and paper lookup require internet access.
+Open [College.ai at localhost:8000](http://127.0.0.1:8000). If port 8000 is busy, change `--port 8000` to `--port 8001` and open [localhost:8001](http://127.0.0.1:8001).
+
+## AI without an API key
+
+**On-device AI** generates text with [Qwen 2.5 0.5B Instruct](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct) in a browser worker. Your first request downloads about 520 MB of model files. You can switch tools while the download runs and return to your answer. Keep the browser tab open. The browser may warn you before closing or reloading it. Your browser can cache the model for later visits. Prompts and uploaded documents stay on the device in this mode. A small model is best for short questions and may miss details. Full image analysis uses a configured cloud model.
+
+Choose **Demo mode** to use sample replies without downloading a model. The ATS keyword check runs immediately in your browser. Research paper searches send the search text to Crossref and the contest calendar fetches Codeforces data.
 
 ## Live AI models
 
-Copy [`.env.example`](.env.example) to `.env` at the repository root and set `GEMINI_API_KEY`, `OPENAI_API_KEY`, or both. Restart FastAPI and choose a model in a tool.
+Cloud models are optional. The server owner can copy [`.env.example`](.env.example) to `.env` and set `GEMINI_API_KEY`, `OPENAI_API_KEY`, or both once. Restart FastAPI and the configured models appear in the picker for visitors. Gemini offers a free API tier subject to provider limits. ChatGPT and OpenAI API usage are billed separately. [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing) · [OpenAI billing](https://help.openai.com/en/articles/8156167-invoice-dates-for-chatgpt-and-api-billing)
 
 | Provider | Default model | Override |
 | --- | --- | --- |
