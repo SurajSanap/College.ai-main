@@ -190,7 +190,7 @@ textarea { resize: vertical; min-height: 80px; }
 .empty-state { min-height: 235px; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; color: var(--muted); font-size: 13px; border: 1px dashed var(--border); border-radius: 9px; padding: 12px; }
 .empty-icon { display: grid; place-items: center; width: 49px; height: 49px; background: var(--surface); color: var(--accent); border-radius: 12px; }
 .output-area { min-width: 0; overflow-wrap: anywhere; }
-.lens-chat { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: clamp(460px, calc(100dvh - 235px), 810px); padding: 0; }
+.lens-chat { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: clamp(460px, calc(100dvh - 300px), 810px); padding: 0; }
 .lens-toolbar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--border); padding: 13px 17px; }
 .lens-toolbar .model-field { min-width: min(10rem, 100%); max-width: 100%; }
 .lens-toolbar-actions, .composer-actions, .composer-options, .chat-attachment { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -292,6 +292,8 @@ textarea { resize: vertical; min-height: 80px; }
 }
 .creator-credit strong { color: var(--accent); }
 .creator-credit:hover { border-color: var(--accent); }
+[data-page='lens'] .main { padding-bottom: 10px; }
+[data-page='lens'] .creator-credit { position: static; display: block; width: fit-content; margin: 0 max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) auto; }
 .nav-overlay { z-index: 5; }
 .sidebar { z-index: 6; }
 .card-arrived { animation: card-in .65s cubic-bezier(.18,.65,.25,1) backwards; }
@@ -372,7 +374,7 @@ textarea { resize: vertical; min-height: 80px; }
   [data-theme='porcelain'] .hero::before { background-image: linear-gradient(90deg, #f7f7fdf5, #f7f7fdd1 42%, #f7f7fd54 100%), var(--hero); }
   .breadcrumbs, .topbar-actions { gap: 7px; }
   .search-trigger span { display: none; }
-  .lens-chat { height: clamp(430px, calc(100dvh - 216px), 720px); }
+  .lens-chat { height: clamp(430px, calc(100dvh - 285px), 720px); }
   .lens-toolbar, .chat-composer { padding: 10px 12px; }
   .lens-toolbar .model-field { flex: 1 1 180px; }
   .memory-menu { position: static; }

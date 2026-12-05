@@ -186,6 +186,9 @@ test('AI Lens keeps the composer in place when a conversation scrolls', async ({
   await expect.poll(() => log.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThan(5);
   const after = await composer.boundingBox();
   expect(Math.abs(after.y - start.y)).toBeLessThan(5);
+  const send = await page.getByRole('button', { name: 'Send message' }).boundingBox();
+  const credit = await page.getByRole('link', { name: 'Built by Suraj Sanap' }).boundingBox();
+  expect(send.y + send.height).toBeLessThan(credit.y);
   await log.evaluate((node) => { node.scrollTop = 0; });
   const latest = page.getByRole('button', { name: 'Latest message' });
   await expect(latest).toBeVisible();
