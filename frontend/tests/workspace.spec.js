@@ -78,7 +78,9 @@ test('career tools produce evidence from a PDF without loading a model', async (
   await expect(results.getByRole('heading', { name: 'Connect a listed skill to a project' })).toBeVisible();
 
   await page.getByRole('link', { name: 'ATS Match' }).click();
+  await expect(page.getByRole('heading', { name: 'ATS Match', exact: true })).toBeVisible();
   await page.locator('input[type=file]').setInputFiles(resume);
+  await expect(page.getByText(resume.name, { exact: true })).toBeVisible();
   await page.getByLabel('Job description').fill([
     'About the team', 'We build applied AI. We use AWS across all our teams.',
     'Required qualifications', 'Python, model evaluation, and production deployments.',
