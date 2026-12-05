@@ -67,6 +67,7 @@ test('on-device mode is the default and sends the prompt to a browser worker', a
   await page.route('**/assets/browser-ai.worker-*.js', (route) => route.fulfill({
     contentType: 'text/javascript',
     body: `self.onmessage = ({ data }) => {
+      if (data.type === 'prepare') return self.postMessage({ type: 'ready' });
       self.postMessage({ type: 'answer', answer: 'Browser reply to: ' + data.messages.at(-1).content });
     };`,
   }));
@@ -76,4 +77,42 @@ test('on-device mode is the default and sends the prompt to a browser worker', a
   await page.getByLabel('Your question').fill('Why does the Moon change shape?');
   await page.getByRole('button', { name: 'Send message' }).click();
   await expect(page.getByText('Browser reply to: Why does the Moon change shape?')).toBeVisible();
+});
+
+test('model setup and its pending answer survive switching tools', async ({ page }) => {
+  let complete;
+  const release = new Promise((resolve) => { complete = resolve; });
+  await page.route('**/test-setup', async (route) => { await release; await route.fulfill({ body: 'ready' }); });
+  await page.route('**/assets/browser-ai.worker-*.js', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `self.onmessage = async ({ data }) => {
+      if (data.type === 'prepare') {
+        self.postMessage({ type: 'progress', value: 42 });
+        await fetch('/test-setup');
+        self.postMessage({ type: 'ready' });
+      } else {
+        self.postMessage({ type: 'answer', answer: 'The model is ready.' });
+      }
+    };`,
+  }));
+  const warnsBeforeLeaving = () => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  try {
+    await page.goto('/#lens');
+    await page.getByLabel('Your question').fill('Explain gravity.');
+    await page.getByRole('button', { name: 'Send message' }).click();
+    const progress = page.getByRole('progressbar', { name: 'Model download progress' });
+    await expect(progress).toHaveAttribute('value', '42');
+    expect(await warnsBeforeLeaving()).toBe(true);
+
+    await page.getByRole('link', { name: 'Job Tracker' }).click();
+    await expect(page.getByRole('heading', { name: 'Job Tracker' })).toBeVisible();
+    await expect(progress).toHaveAttribute('value', '42');
+    complete();
+    await expect(progress).toBeHidden();
+    expect(await warnsBeforeLeaving()).toBe(false);
+    await page.getByRole('link', { name: 'AI Lens' }).click();
+    await expect(page.getByText('The model is ready.')).toBeVisible();
+  } finally {
+    complete();
+  }
 });

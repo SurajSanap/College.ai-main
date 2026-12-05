@@ -56,7 +56,7 @@ Open [College.ai at localhost:8000](http://127.0.0.1:8000). If port 8000 is busy
 
 ## AI without an API key
 
-**On-device AI** generates text with [Qwen 2.5 0.5B Instruct](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct) in a browser worker. Your first request downloads about 520 MB of model files. Your browser can cache them for later visits. Prompts and uploaded documents stay on the device in this mode. A small model is best for short questions and may miss details. Full image analysis uses a configured cloud model.
+**On-device AI** generates text with [Qwen 2.5 0.5B Instruct](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct) in a browser worker. Your first request downloads about 520 MB of model files. You can switch tools while the download runs and return to your answer. Keep the browser tab open. The browser may warn you before closing or reloading it. Your browser can cache the model for later visits. Prompts and uploaded documents stay on the device in this mode. A small model is best for short questions and may miss details. Full image analysis uses a configured cloud model.
 
 Choose **Demo mode** to use sample replies without downloading a model. The ATS keyword check runs immediately in your browser. Research paper searches send the search text to Crossref and the contest calendar fetches Codeforces data.
 

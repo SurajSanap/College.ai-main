@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   ArrowLeft, ChevronDown, CircleHelp, Cpu, GitFork, Menu, Palette, Search, Sparkles, X,
@@ -7,10 +7,12 @@ import '@fontsource-variable/manrope/wght.css';
 import '@fontsource-variable/space-grotesk/wght.css';
 import { browserModel, categories, demoModel, destinations, readLocal, request, themes, tools, writeLocal } from './workspace';
 import { AiTool } from './tools';
+import { cancelModelSetup, modelSetupSnapshot, subscribeModelSetup } from './browser-ai';
 import { ContestCalendar, JobTracker, PromptLibrary } from './utilities';
 import './styles.css';
 
 const repo = 'https://github.com/SurajSanap/College.ai-main';
+const utilityPages = new Set(['home', 'jobs', 'contests', 'prompts']);
 
 function activePage() {
   const id = window.location.hash.slice(1);
@@ -130,8 +132,43 @@ function Dashboard({ models }) {
   </>;
 }
 
+function ModelSetup() {
+  const setup = useSyncExternalStore(subscribeModelSetup, modelSetupSnapshot);
+  const running = setup.phase === 'preparing' || setup.phase === 'downloading';
+  useEffect(() => {
+    if (!running) return;
+    function warn(event) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [running]);
+
+  if (!running) return null;
+  const downloading = setup.phase === 'downloading';
+  return <aside className="model-setup" aria-label="On-device model setup">
+    <Cpu size={19} aria-hidden="true" />
+    <div className="model-setup-status">
+      <strong role="status">{downloading ? `Downloading model · ${setup.value}%` : 'Preparing the on-device model…'}</strong>
+      {downloading && <progress aria-label="Model download progress" value={setup.value} max={100} />}
+      <p>Switch tools while it downloads. Keep this browser tab open.</p>
+    </div>
+    <button type="button" className="button small ghost" onClick={cancelModelSetup}>Cancel setup</button>
+  </aside>;
+}
+
+function ToolPage({ tool, active = true, children }) {
+  return <div className="tool-page" hidden={!active}>
+    <a className="back-link" href="#home"><ArrowLeft size={15} /> Command Center</a>
+    <header className={`tool-header color-${tool.color}`}><span className="tool-icon"><tool.icon size={25} /></span><div><h1>{tool.title}</h1><p>{tool.description}</p></div></header>
+    {children}
+  </div>;
+}
+
 function App() {
   const [page, setPage] = useState(activePage);
+  const [openedAiTools, setOpenedAiTools] = useState(() => utilityPages.has(page.id) ? [] : [page]);
   const [themeId, setThemeId] = useState(() => readLocal('appearance', 'porcelain'));
   const [models, setModels] = useState([browserModel, demoModel]);
   const [backend, setBackend] = useState(false);
@@ -159,7 +196,11 @@ function App() {
   }, []);
   useEffect(() => {
     function navigate() {
-      setPage(activePage());
+      const next = activePage();
+      setPage(next);
+      if (!utilityPages.has(next.id)) {
+        setOpenedAiTools((opened) => opened.includes(next) ? opened : [...opened, next]);
+      }
       setNavOpen(false);
       window.scrollTo(0, 0);
       main.current.focus({ preventScroll: true });
@@ -184,16 +225,21 @@ function App() {
     <a className="skip-link" href="#workspace-main" onClick={(event) => { event.preventDefault(); main.current.focus(); }}>Skip to content</a>
     <Sidebar page={page} open={navOpen} dismiss={() => setNavOpen(false)} />
     <div className="workspace">
-      <header className="topbar">
-        <div className="breadcrumbs"><button type="button" className="icon-button mobile-menu" aria-label={navOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={navOpen} aria-controls="workspace-nav" onClick={() => setNavOpen(!navOpen)}>{navOpen ? <X size={21} /> : <Menu size={21} />}</button><span>Workspace</span><b>/</b><strong>{page.title}</strong></div>
-        <div className="topbar-actions"><button type="button" className="search-trigger" aria-label="Search tools" onClick={() => dialog.current.showModal()}><Search size={16} /><span>Search tools</span><kbd>Ctrl K</kbd></button><ThemePicker current={theme} onChange={setThemeId} /></div>
+      <header className="workspace-header">
+        <div className="topbar">
+          <div className="breadcrumbs"><button type="button" className="icon-button mobile-menu" aria-label={navOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={navOpen} aria-controls="workspace-nav" onClick={() => setNavOpen(!navOpen)}>{navOpen ? <X size={21} /> : <Menu size={21} />}</button><span>Workspace</span><b>/</b><strong>{page.title}</strong></div>
+          <div className="topbar-actions"><button type="button" className="search-trigger" aria-label="Search tools" onClick={() => dialog.current.showModal()}><Search size={16} /><span>Search tools</span><kbd>Ctrl K</kbd></button><ThemePicker current={theme} onChange={setThemeId} /></div>
+        </div>
+        <ModelSetup />
       </header>
       <main className="main" id="workspace-main" ref={main} tabIndex={-1}>
-        {page.id === 'home' ? <Dashboard models={models} /> : <div className="tool-page" key={page.id}>
-          <a className="back-link" href="#home"><ArrowLeft size={15} /> Command Center</a>
-          <header className={`tool-header color-${page.color}`}><span className="tool-icon"><page.icon size={25} /></span><div><h1>{page.title}</h1><p>{page.description}</p></div></header>
-          {page.id === 'jobs' ? <JobTracker /> : page.id === 'contests' ? <ContestCalendar backend={backend} /> : page.id === 'prompts' ? <PromptLibrary /> : <AiTool tool={page} models={models} backend={backend} />}
-        </div>}
+        {page.id === 'home' && <Dashboard models={models} />}
+        {page.id === 'jobs' && <ToolPage tool={page}><JobTracker /></ToolPage>}
+        {page.id === 'contests' && <ToolPage tool={page}><ContestCalendar backend={backend} /></ToolPage>}
+        {page.id === 'prompts' && <ToolPage tool={page}><PromptLibrary /></ToolPage>}
+        {openedAiTools.map((tool) => <ToolPage key={tool.id} tool={tool} active={page === tool}>
+          <AiTool tool={tool} models={models} backend={backend} active={page === tool} />
+        </ToolPage>)}
       </main>
     </div>
     <ToolSearch dialog={dialog} />
