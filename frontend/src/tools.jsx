@@ -1,14 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, BookOpen, FileUp, LoaderCircle, Mic, RotateCcw, Sparkles, Volume2, X } from 'lucide-react';
+import { BookOpen, Cpu, FileUp, LoaderCircle, Mic, RotateCcw, Sparkles, Volume2, X } from 'lucide-react';
 import Markdown from 'react-markdown';
 import { consumePrompt, readLocal, request, writeLocal } from './workspace';
+import { runBrowserTool } from './browser-tools';
 
 const documentTools = ['pdf', 'resume', 'ats'];
 const conversationTools = ['lens', 'interview'];
 const maxFile = 8 * 1024 * 1024;
 
 export function AiTool({ tool, models, backend }) {
-  const [preferred, setPreferred] = useState(() => readLocal('model', 'demo'));
+  const [preferred, setPreferred] = useState(() => readLocal('engine', 'browser'));
   const [prompt, setPrompt] = useState(() => tool.id === 'lens' ? consumePrompt() : '');
   const [content, setContent] = useState('');
   const [description, setDescription] = useState('');
@@ -19,11 +20,13 @@ export function AiTool({ tool, models, backend }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(null);
   const [listening, setListening] = useState(false);
   const speech = useRef(null);
   const pending = useRef(null);
   const input = useRef(null);
-  const model = models.find((item) => item.id === preferred && item.available) ?? models[0];
+  const model = models.find((item) => item.id === preferred && item.available) ?? models.find((item) => item.available);
+  const local = model.id === 'browser' || model.id === 'demo';
   const isDocument = documentTools.includes(tool.id);
   const isConversation = conversationTools.includes(tool.id);
   const interview = tool.id === 'interview';
@@ -50,17 +53,36 @@ export function AiTool({ tool, models, backend }) {
       setError('Upload a PDF or paste your text.');
       return;
     }
+    if (vision && file && model.id === 'browser') {
+      setError('On-device AI accepts text. Remove the image or choose a cloud model.');
+      return;
+    }
+    if (interview && !role.trim()) {
+      setError('Enter an interview role.');
+      return;
+    }
+    if (tool.id === 'ats' && !description.trim()) {
+      setError('Paste the job description to calculate a match.');
+      return;
+    }
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
-    const form = new FormData();
+    setProgress(null);
     const messages = history.slice(-12).map(({ role: messageRole, text }) => ({ role: messageRole, content: text.slice(0, 4000) }));
-    form.set('payload', JSON.stringify({
+    const task = {
       tool: tool.id, model: model.id, prompt, content, job_description: description, role, language, history: messages,
-    }));
-    if (file) form.set('file', file);
+    };
     try {
-      const reply = await request('/api/run', { method: 'POST', body: form, signal: controller.signal });
+      let reply;
+      if (local) {
+        reply = await runBrowserTool(task, file, { signal: controller.signal, onProgress: setProgress });
+      } else {
+        const form = new FormData();
+        form.set('payload', JSON.stringify(task));
+        if (file) form.set('file', file);
+        reply = await request('/api/run', { method: 'POST', body: form, signal: controller.signal });
+      }
       if (isConversation) {
         setHistory((previous) => [...previous, { role: 'user', text: prompt.trim() || `Start an interview for ${role.trim()}` }, { role: 'assistant', text: reply.answer, model: reply.model, demo: reply.demo }]);
         setPrompt('');
@@ -70,7 +92,7 @@ export function AiTool({ tool, models, backend }) {
     } catch (failure) {
       if (!controller.signal.aborted) setError(failure.message);
     } finally {
-      if (!controller.signal.aborted) setBusy(false);
+      if (!controller.signal.aborted) { setBusy(false); setProgress(null); pending.current = null; }
     }
   }
 
@@ -116,12 +138,11 @@ export function AiTool({ tool, models, backend }) {
     <div className="tool-layout">
       <form className="panel tool-form" onSubmit={submit}>
         <div className="panel-heading"><h2>{interview ? 'Interview setup' : 'Your input'}</h2>{isConversation && history.length > 0 && <button className="button small ghost" type="button" onClick={resetConversation} disabled={busy}><RotateCcw size={15} /> Reset</button>}</div>
-        <label className="field">Model<select value={model.id} onChange={(event) => { setPreferred(event.target.value); writeLocal('model', event.target.value); }} disabled={busy}>
-          {models.map((item) => <option key={item.id} value={item.id} disabled={!item.available}>{item.name}{item.model && item.id !== 'demo' ? ` · ${item.model}` : ''}{!item.available ? ' (needs API key)' : ''}</option>)}
+        <label className="field">Model<select value={model.id} onChange={(event) => { setPreferred(event.target.value); writeLocal('engine', event.target.value); }} disabled={busy}>
+          {models.map((item) => <option key={item.id} value={item.id} disabled={!item.available}>{item.name}{item.model && item.id !== 'demo' ? ` · ${item.model}` : ''}{!item.available ? ' (unsupported here)' : ''}</option>)}
         </select></label>
-        {backend === 'offline' && <p className="form-error" role="status">The workspace API is unavailable. Start FastAPI and reload this page.</p>}
-        {model.id === 'demo' ? <p className="field-note">Demo uses local checks and sample replies. Add a provider key to run live models.</p> : <p className="field-note">Inputs for this run go to {model.provider} for processing.</p>}
-        {(isDocument || vision) && <div className="upload-field">
+        {model.id === 'browser' ? <p className="engine-note"><Cpu size={16} aria-hidden="true" /><span>{tool.id === 'ats' ? 'This keyword check runs instantly in your browser.' : <>No account or key. The first run downloads about 520 MB. Prompts and documents stay on this device.{vision && ' On-device AI accepts text.'}</>}</span></p> : model.id === 'demo' ? <p className="field-note">Demo mode uses local checks and sample replies with no model download.</p> : <p className="field-note">Inputs for this run go to {model.provider} for processing.</p>}
+        {(isDocument || (vision && (model.id !== 'browser' || file))) && <div className="upload-field">
           <input className="visually-hidden" type="file" id="attachment" ref={input} accept={vision ? 'image/png,image/jpeg,image/webp' : 'application/pdf,.pdf'} onChange={(event) => {
             const selected = event.target.files[0];
             if (!selected) return;
@@ -142,7 +163,8 @@ export function AiTool({ tool, models, backend }) {
         {interview && <><label className="field">Role<input required maxLength={140} value={role} onChange={(event) => setRole(event.target.value)} disabled={busy || started} placeholder="e.g. Frontend engineering intern" /></label><label className="field">Language<select value={language} onChange={(event) => setLanguage(event.target.value)} disabled={busy || started}><option value="en-US">English</option><option value="ja-JP">Japanese</option></select></label></>}
         {tool.id !== 'ats' && (!interview || started) && <label className="field">{started ? 'Your answer' : tool.id === 'projects' ? 'Research topic' : tool.id === 'resume' ? 'Review focus' : 'Your question'}<textarea rows={started ? 5 : 4} maxLength={4000} value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder={started ? 'Type or dictate your response…' : tool.placeholder} /></label>}
         {started && !Recognition && <p className="field-note">Voice input is unavailable in this browser. You can type your reply.</p>}
-        <div className="form-actions"><button type="submit" className="button primary" disabled={busy || listening || backend === 'offline'}>{busy ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}{busy ? 'Working…' : started ? 'Send answer' : tool.action}</button>{started && Recognition && <button type="button" className="button ghost" disabled={busy} onClick={dictate}><Mic size={16} />{listening ? 'Stop listening' : 'Dictate'}</button>}</div>
+        <div className="form-actions"><button type="submit" className="button primary" disabled={busy || listening}>{busy ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}{busy ? 'Working…' : started ? 'Send answer' : tool.action}</button>{busy && <button type="button" className="button ghost" onClick={() => { pending.current?.abort(); pending.current = null; setBusy(false); setProgress(null); }}>Cancel</button>}{started && Recognition && <button type="button" className="button ghost" disabled={busy} onClick={dictate}><Mic size={16} />{listening ? 'Stop listening' : 'Dictate'}</button>}</div>
+        {progress?.type === 'progress' ? <label className="download-progress">Downloading model · {progress.value}%<progress value={progress.value} max={100} /></label> : progress && <p role="status" className="field-note">{progress.message}</p>}
         {error && <p role="alert" className="form-error">{error}</p>}
       </form>
       <section className="panel result-panel" aria-label={isConversation ? 'Conversation' : 'Results'} aria-busy={busy}>
@@ -155,7 +177,7 @@ export function AiTool({ tool, models, backend }) {
         </div>
       </section>
     </div>
-    {tool.id === 'projects' && <PaperSearch topic={prompt} />}
+    {tool.id === 'projects' && <PaperSearch topic={prompt} backend={backend} />}
   </>;
 }
 
@@ -172,7 +194,7 @@ function Results({ result }) {
   </>;
 }
 
-function PaperSearch({ topic }) {
+function PaperSearch({ topic, backend }) {
   const [query, setQuery] = useState(null);
   const [papers, setPapers] = useState(null);
   const [error, setError] = useState('');
@@ -189,9 +211,18 @@ function PaperSearch({ topic }) {
     setError('');
     setPapers(null);
     try {
-      setPapers(await request(`/api/papers?q=${encodeURIComponent(text.slice(0, 160))}`, { signal: controller.signal }));
-    } catch (failure) {
-      if (!controller.signal.aborted) setError(failure.message);
+      const query = text.slice(0, 160);
+      if (backend) {
+        setPapers(await request(`/api/papers?q=${encodeURIComponent(query)}`, { signal: controller.signal }));
+      } else {
+        const params = new URLSearchParams({ 'query.bibliographic': query, rows: '6', select: 'DOI,title,published,container-title' });
+        const { message } = await request(`https://api.crossref.org/works?${params}`, { signal: controller.signal });
+        setPapers(message.items.filter((item) => item.title?.[0] && item.DOI?.startsWith('10.')).map((item) => ({
+          title: item.title[0], doi: item.DOI, venue: item['container-title']?.[0], year: item.published?.['date-parts']?.[0]?.[0],
+        })));
+      }
+    } catch {
+      if (!controller.signal.aborted) setError('Paper search is temporarily unavailable. Try again in a moment.');
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -199,6 +230,6 @@ function PaperSearch({ topic }) {
   return <section className="panel paper-panel" aria-labelledby="papers-heading"><div className="panel-heading"><h2 id="papers-heading"><BookOpen size={19} /> Research papers</h2><span className="status-pill">Crossref</span></div>
     <form className="inline-form" onSubmit={search}><label className="field">Search by title or topic<input value={query ?? topic.slice(0, 160)} onChange={(event) => setQuery(event.target.value)} minLength={2} maxLength={160} required /></label><button className="button primary" disabled={busy}>{busy ? 'Searching…' : 'Find papers'}</button></form>
     {error && <p role="alert" className="form-error">{error}</p>}
-    {papers && <div className="result-list" aria-live="polite">{papers.length ? papers.map((paper) => <a key={paper.doi} href={`https://doi.org/${encodeURI(paper.doi)}`} target="_blank" rel="noreferrer"><span><strong>{paper.title}</strong><small>{[paper.venue, paper.year].filter(Boolean).join(' · ') || paper.doi}</small></span><ArrowUpRight size={17} /></a>) : <p>No papers found for that search.</p>}</div>}
+    {papers && <div className="result-list" aria-live="polite">{papers.length ? papers.map((paper) => <a key={paper.doi} href={`https://doi.org/${encodeURI(paper.doi)}`} target="_blank" rel="noreferrer"><span><strong>{paper.title}</strong><small>{[paper.venue, paper.year].filter(Boolean).join(' · ') || paper.doi}</small></span></a>) : <p>No papers found for that search.</p>}</div>}
   </section>;
 }
