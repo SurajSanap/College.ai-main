@@ -167,6 +167,7 @@ test('hybrid PDF search displays the selected passage with a citation', async ({
 });
 
 test('AI Lens keeps the composer in place when a conversation scrolls', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.route('**/assets/browser-ai.worker-*.js', (route) => route.fulfill({
     contentType: 'text/javascript',
     body: `self.onmessage = ({ data }) => {
@@ -177,6 +178,7 @@ test('AI Lens keeps the composer in place when a conversation scrolls', async ({
   }));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#lens');
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const composer = page.getByLabel('Your question');
   await composer.fill('Show me worked examples.');
   const start = await composer.boundingBox();
