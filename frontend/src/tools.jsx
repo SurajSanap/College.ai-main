@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { BookOpen, Cpu, FileUp, LoaderCircle, Mic, RotateCcw, Sparkles, Volume2, X } from 'lucide-react';
 import Markdown from 'react-markdown';
 import { consumePrompt, readLocal, request, writeLocal } from './workspace';
@@ -8,9 +8,9 @@ const documentTools = ['pdf', 'resume', 'ats'];
 const conversationTools = ['lens', 'interview'];
 const maxFile = 8 * 1024 * 1024;
 
-export function AiTool({ tool, models, backend }) {
+export function AiTool({ tool, models, backend, active }) {
   const [preferred, setPreferred] = useState(() => readLocal('engine', 'browser'));
-  const [prompt, setPrompt] = useState(() => tool.id === 'lens' ? consumePrompt() : '');
+  const [prompt, setPrompt] = useState('');
   const [content, setContent] = useState('');
   const [description, setDescription] = useState('');
   const [role, setRole] = useState('');
@@ -25,6 +25,7 @@ export function AiTool({ tool, models, backend }) {
   const speech = useRef(null);
   const pending = useRef(null);
   const input = useRef(null);
+  const attachmentId = useId();
   const model = models.find((item) => item.id === preferred && item.available) ?? models.find((item) => item.available);
   const local = model.id === 'browser' || model.id === 'demo';
   const isDocument = documentTools.includes(tool.id);
@@ -41,6 +42,17 @@ export function AiTool({ tool, models, backend }) {
       if (interview) window.speechSynthesis?.cancel();
     };
   }, [interview]);
+
+  useEffect(() => {
+    if (active && tool.id === 'lens') {
+      const staged = consumePrompt();
+      if (staged) setPrompt(staged);
+    }
+    if (!active && interview) {
+      speech.current?.abort();
+      window.speechSynthesis?.cancel();
+    }
+  }, [active, interview, tool.id]);
 
   async function submit(event) {
     event.preventDefault();
@@ -134,6 +146,8 @@ export function AiTool({ tool, models, backend }) {
     setError('');
   }
 
+  if (!active) return null;
+
   return <>
     <div className="tool-layout">
       <form className="panel tool-form" onSubmit={submit}>
@@ -143,7 +157,7 @@ export function AiTool({ tool, models, backend }) {
         </select></label>
         {model.id === 'browser' ? <p className="engine-note"><Cpu size={16} aria-hidden="true" /><span>{tool.id === 'ats' ? 'This keyword check runs instantly in your browser.' : <>No account or key. The first run downloads about 520 MB. Prompts and documents stay on this device.{vision && ' On-device AI accepts text.'}</>}</span></p> : model.id === 'demo' ? <p className="field-note">Demo mode uses local checks and sample replies with no model download.</p> : <p className="field-note">Inputs for this run go to {model.provider} for processing.</p>}
         {(isDocument || (vision && (model.id !== 'browser' || file))) && <div className="upload-field">
-          <input className="visually-hidden" type="file" id="attachment" ref={input} accept={vision ? 'image/png,image/jpeg,image/webp' : 'application/pdf,.pdf'} onChange={(event) => {
+          <input className="visually-hidden" type="file" id={attachmentId} ref={input} accept={vision ? 'image/png,image/jpeg,image/webp' : 'application/pdf,.pdf'} onChange={(event) => {
             const selected = event.target.files[0];
             if (!selected) return;
             if (selected.size > maxFile) {
@@ -155,7 +169,7 @@ export function AiTool({ tool, models, backend }) {
             setFile(selected);
             setError('');
           }} disabled={busy} />
-          <label htmlFor="attachment" className="drop-label"><FileUp size={21} /><span><strong>{file?.name ?? (vision ? 'Attach an image (optional)' : 'Upload a PDF')}</strong><small>{vision ? 'PNG, JPEG, or WebP' : 'Searchable PDF, up to 60 pages'} · 8 MB max</small></span></label>
+          <label htmlFor={attachmentId} className="drop-label"><FileUp size={21} /><span><strong>{file?.name ?? (vision ? 'Attach an image (optional)' : 'Upload a PDF')}</strong><small>{vision ? 'PNG, JPEG, or WebP' : 'Searchable PDF, up to 60 pages'} · 8 MB max</small></span></label>
           {file && <button type="button" className="icon-button clear-file" aria-label="Remove attachment" disabled={busy} onClick={() => { input.current.value = ''; setFile(null); }}><X size={16} /></button>}
         </div>}
         {isDocument && !file && <label className="field">{tool.id === 'pdf' ? 'Or paste document text' : 'Or paste your resume'}<textarea rows={4} maxLength={25_000} value={content} onChange={(event) => setContent(event.target.value)} placeholder="Paste your text here…" /></label>}
@@ -164,7 +178,7 @@ export function AiTool({ tool, models, backend }) {
         {tool.id !== 'ats' && (!interview || started) && <label className="field">{started ? 'Your answer' : tool.id === 'projects' ? 'Research topic' : tool.id === 'resume' ? 'Review focus' : 'Your question'}<textarea rows={started ? 5 : 4} maxLength={4000} value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder={started ? 'Type or dictate your response…' : tool.placeholder} /></label>}
         {started && !Recognition && <p className="field-note">Voice input is unavailable in this browser. You can type your reply.</p>}
         <div className="form-actions"><button type="submit" className="button primary" disabled={busy || listening}>{busy ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}{busy ? 'Working…' : started ? 'Send answer' : tool.action}</button>{busy && <button type="button" className="button ghost" onClick={() => { pending.current?.abort(); pending.current = null; setBusy(false); setProgress(null); }}>Cancel</button>}{started && Recognition && <button type="button" className="button ghost" disabled={busy} onClick={dictate}><Mic size={16} />{listening ? 'Stop listening' : 'Dictate'}</button>}</div>
-        {progress?.type === 'progress' ? <label className="download-progress">Downloading model · {progress.value}%<progress value={progress.value} max={100} /></label> : progress && <p role="status" className="field-note">{progress.message}</p>}
+        {progress && <p role="status" className="field-note">{progress.message}</p>}
         {error && <p role="alert" className="form-error">{error}</p>}
       </form>
       <section className="panel result-panel" aria-label={isConversation ? 'Conversation' : 'Results'} aria-busy={busy}>

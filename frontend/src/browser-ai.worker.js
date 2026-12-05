@@ -11,10 +11,9 @@ if (import.meta.env.MODE === 'hosted') {
 const checkpoint = 'onnx-community/Qwen2.5-0.5B-Instruct';
 let generator;
 
-self.onmessage = async ({ data: { messages } }) => {
+self.onmessage = async ({ data: { type, messages } }) => {
   try {
-    if (!generator) {
-      self.postMessage({ type: 'status', message: 'Preparing the on-device model…' });
+    if (type === 'prepare') {
       generator = await pipeline('text-generation', checkpoint, {
         device: 'wasm', dtype: 'q8', revision: '22942cb7d7ba4cc81bb4673549ca4d4614469b5e',
         progress_callback: ({ status, file, progress }) => {
@@ -23,6 +22,8 @@ self.onmessage = async ({ data: { messages } }) => {
           }
         },
       });
+      self.postMessage({ type: 'ready' });
+      return;
     }
     self.postMessage({ type: 'status', message: 'Writing an answer on this device…' });
     const [output] = await generator(messages, { max_new_tokens: 192, do_sample: false, return_full_text: false });

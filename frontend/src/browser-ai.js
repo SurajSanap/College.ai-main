@@ -1,36 +1,123 @@
 let worker;
+let preparation;
+let generation;
+let snapshot = { phase: 'idle' };
+const listeners = new Set();
 
-export function generateOnDevice(messages, { signal, onProgress }) {
+export function subscribeModelSetup(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function modelSetupSnapshot() {
+  return snapshot;
+}
+
+function setSetup(state) {
+  snapshot = state;
+  listeners.forEach((listener) => listener());
+}
+
+function stopWorker() {
+  worker?.terminate();
+  worker = undefined;
+}
+
+function dispatch({ data }) {
+  if (preparation) {
+    if (data.type === 'progress') {
+      setSetup({ phase: 'downloading', value: data.value });
+      return;
+    }
+    const request = preparation;
+    preparation = undefined;
+    if (data.type === 'ready') {
+      setSetup({ phase: 'ready' });
+      request.resolve();
+    } else {
+      stopWorker();
+      setSetup({ phase: 'idle' });
+      request.reject(new Error(data.message));
+    }
+  } else if (generation) {
+    if (data.type === 'status') {
+      generation.onProgress(data);
+      return;
+    }
+    if (data.type === 'answer') generation.resolve(data.answer);
+    else generation.reject(new Error(data.message));
+  }
+}
+
+function prepare() {
+  if (snapshot.phase === 'ready') return Promise.resolve();
+  if (preparation) return preparation.promise;
+
+  const engine = new Worker(new URL('./browser-ai.worker.js', import.meta.url), { type: 'module' });
+  worker = engine;
+  engine.onmessage = dispatch;
+  engine.onerror = () => {
+    const failure = new Error('This browser could not start the on-device model. Try another browser or choose Demo mode.');
+    const request = preparation;
+    preparation = undefined;
+    stopWorker();
+    setSetup({ phase: 'idle' });
+    request?.reject(failure);
+    generation?.reject(failure);
+  };
+  const request = {};
+  request.promise = new Promise((resolve, reject) => Object.assign(request, { resolve, reject }));
+  preparation = request;
+  setSetup({ phase: 'preparing' });
+  engine.postMessage({ type: 'prepare' });
+  return request.promise;
+}
+
+export function cancelModelSetup() {
+  if (!preparation) return;
+  const request = preparation;
+  preparation = undefined;
+  stopWorker();
+  setSetup({ phase: 'idle' });
+  request.reject(new Error('Model setup was canceled. Send a request to start again.'));
+}
+
+async function waitForSetup(signal) {
   signal.throwIfAborted();
+  let abort;
+  const interrupted = new Promise((_, reject) => {
+    abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+  });
+  try {
+    await Promise.race([prepare(), interrupted]);
+  } finally {
+    signal.removeEventListener('abort', abort);
+  }
+}
+
+export async function generateOnDevice(messages, { signal, onProgress }) {
+  await waitForSetup(signal);
+  signal.throwIfAborted();
+  if (generation) throw new Error('On-device AI is answering another request. Try again when it finishes.');
+
   return new Promise((resolve, reject) => {
-    const engine = worker ??= new Worker(new URL('./browser-ai.worker.js', import.meta.url), { type: 'module' });
-    function cleanup() {
+    function clear() {
       signal.removeEventListener('abort', abort);
-      engine.onmessage = null;
-      engine.onerror = null;
+      generation = undefined;
     }
     function abort() {
-      cleanup();
-      engine.terminate();
-      worker = undefined;
+      clear();
+      stopWorker();
+      setSetup({ phase: 'idle' });
       reject(signal.reason);
     }
+    generation = {
+      onProgress,
+      resolve: (answer) => { clear(); resolve(answer); },
+      reject: (error) => { clear(); reject(error); },
+    };
     signal.addEventListener('abort', abort, { once: true });
-    engine.onerror = () => {
-      cleanup();
-      engine.terminate();
-      worker = undefined;
-      reject(new Error('This browser could not start the on-device model. Try another browser or choose Demo mode.'));
-    };
-    engine.onmessage = ({ data }) => {
-      if (data.type === 'progress' || data.type === 'status') {
-        onProgress(data);
-        return;
-      }
-      cleanup();
-      if (data.type === 'answer') resolve(data.answer);
-      else reject(new Error(data.message));
-    };
-    engine.postMessage({ messages });
+    worker.postMessage({ type: 'generate', messages });
   });
 }
