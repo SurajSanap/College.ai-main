@@ -1,4 +1,15 @@
 .env
+node_modules/
+.npm-cache/
+.playwright/
+playwright-report/
+test-results/
+jobs.db
+users.db
+/legacy-jobs.json
+/faiss_index/
+/faiss_index.pkl
+/ResumeAnz.pkl
 # 
 # Byte-compiled / optimized / DLL files
 __pycache__/

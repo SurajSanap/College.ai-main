@@ -1,0 +1,58 @@
+import { expect, test } from '@playwright/test';
+
+test('dashboard filters tools, switches themes and supports keyboard navigation', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Your next move starts here.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Study', exact: true }).click();
+  await expect(page.locator('.tool-card')).toHaveCount(2);
+  await page.locator('summary', { hasText: 'Endgame' }).click();
+  await page.getByRole('button', { name: 'Doomsday' }).click();
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'doomsday');
+  await page.keyboard.press('Control+k');
+  await page.getByRole('searchbox', { name: 'Find a tool' }).fill('pdf');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Ask your PDF' })).toBeVisible();
+  await page.getByLabel('Or paste document text').fill('The observatory opens on Thursdays. Telescopes are available from 7 p.m.');
+  await page.getByLabel('Your question').fill('When are telescopes available?');
+  await page.getByRole('button', { name: 'Ask document' }).click();
+  await expect(page.getByText('Demo result')).toBeVisible();
+  await expect(page.getByText('Telescopes are available from 7 p.m.', { exact: false }).first()).toBeVisible();
+});
+
+test('ATS and Japanese interviews work without provider keys', async ({ page }) => {
+  await page.goto('/#ats');
+  await page.getByLabel('Or paste your resume').fill('Built a Python application');
+  await page.getByLabel('Job description').fill('Python SQL');
+  await page.getByRole('button', { name: 'Check match' }).click();
+  await expect(page.getByText('50%', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'AI Interview' }).click();
+  await page.getByLabel('Role').fill('Software engineering intern');
+  await page.getByLabel('Language').selectOption('ja-JP');
+  await page.getByRole('button', { name: 'Start interview' }).click();
+  await expect(page.getByText('面接を始めましょう。', { exact: false })).toBeVisible();
+  await page.getByLabel('Your answer').fill('授業でアプリを作りました。');
+  await page.getByRole('button', { name: 'Send answer' }).click();
+  await expect(page.getByText('あなた自身の役割は何でしたか？', { exact: false })).toBeVisible();
+});
+
+test('mobile navigation and the local job tracker preserve status after reload', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: 'Job Tracker' }).click();
+  await page.getByLabel('Company').fill('Orbital Labs');
+  await page.getByLabel('Role').fill('Engineering intern');
+  await page.getByRole('button', { name: 'Add application' }).click();
+  await page.getByLabel('Status for Orbital Labs').selectOption('interviewed');
+  await page.reload();
+  await expect(page.getByLabel('Status for Orbital Labs')).toHaveValue('interviewed');
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(overflow).toBe(false);
+});
+
+test('prompt templates can open directly in AI Lens', async ({ page }) => {
+  await page.goto('/#prompts');
+  await page.getByRole('link', { name: 'Open in AI Lens' }).first().click();
+  await expect(page.getByLabel('Your question')).toHaveValue(/Summarize \[text\]/);
+});
