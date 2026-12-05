@@ -2,7 +2,7 @@ import io
 import json
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
 from fastapi.testclient import TestClient
@@ -59,6 +59,20 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(response.json()['sources'], payload['retrieved_sources'])
         payload['retrieved_sources'][0]['page'] = 61
         self.assertEqual(self.run_tool(payload).status_code, 422)
+
+    def test_cloud_coaching_uses_the_tool_profile_and_supplied_context(self):
+        with patch.dict(os.environ, {'OPENAI_API_KEY': 'test-key'}):
+            with patch('backend.main.generate', new_callable=AsyncMock, return_value='Coaching response.') as generate:
+                response = self.run_tool({'tool': 'ats', 'model': 'openai', 'content': 'Built a Python tool.',
+                                          'job_description': 'Python SQL', 'memory': ['Use worked examples.']})
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json()['match']['score'], 50)
+                _, _, instructions, messages, _ = generate.await_args.args
+                self.assertIn('preserve its score', instructions)
+                self.assertIn('Example answer:', instructions)
+                request_data = json.loads(messages[-1][1])
+                self.assertEqual(request_data['saved_notes'], ['Use worked examples.'])
+                self.assertEqual(request_data['keyword_match']['score'], 50)
 
     def test_cross_site_pages_cannot_submit_model_requests(self):
         response = self.client.post('/api/run', headers={'Origin': 'https://example.org'}, data={

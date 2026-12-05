@@ -221,7 +221,7 @@ function App() {
   }, []);
   useEffect(() => { document.title = `${page.title} | College.ai`; }, [page.title]);
 
-  return <div className="app-shell">
+  return <div className="app-shell" data-page={page.id}>
     <a className="skip-link" href="#workspace-main" onClick={(event) => { event.preventDefault(); main.current.focus(); }}>Skip to content</a>
     <Sidebar page={page} open={navOpen} dismiss={() => setNavOpen(false)} />
     <div className="workspace">
@@ -241,9 +241,9 @@ function App() {
           <AiTool tool={tool} models={models} backend={backend} active={page === tool} />
         </ToolPage>)}
       </main>
+      <a className="creator-credit" href="https://github.com/SurajSanap" target="_blank" rel="noreferrer">Built by <strong>Suraj Sanap</strong></a>
     </div>
     <ToolSearch dialog={dialog} />
-    <a className="creator-credit" href="https://github.com/SurajSanap" target="_blank" rel="noreferrer">Built by <strong>Suraj Sanap</strong></a>
   </div>;
 }
 
