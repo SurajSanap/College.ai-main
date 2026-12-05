@@ -25,7 +25,7 @@ function untilAbort(task, signal) {
 }
 
 function clean(text) {
-  return text.replace(/\s+/g, ' ').trim().slice(0, 24_000);
+  return text.replace(/[^\S\r\n]+/g, ' ').replace(/\s*\r?\n\s*/g, '\n').trim().slice(0, 24_000);
 }
 
 export async function readPdf(file, options) {
@@ -47,7 +47,7 @@ export async function readPdf(file, options) {
       signal.throwIfAborted();
       const page = await pdf.getPage(number);
       const contents = await page.getTextContent();
-      let text = clean(contents.items.map((item) => item.str ?? '').join(' '));
+      let text = clean(contents.items.map((item) => (item.str ?? '') + (item.hasEOL ? '\n' : ' ')).join(''));
       if (text.length < 35 && (await page.getOperatorList()).fnArray.some((operator) => imageOperators.has(operator))) {
         scannedPages++;
         if (scannedPages > maxScannedPages) throw new Error(`Upload at most ${maxScannedPages} scanned pages at a time. Split a longer scan into smaller PDFs.`);

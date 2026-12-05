@@ -12,7 +12,8 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from backend import catalog
-from backend.documents import MAX_FILE_BYTES, image_input, match_resume, passages, pdf_pages
+from backend.career import match_resume
+from backend.documents import MAX_FILE_BYTES, image_input, passages, pdf_pages
 from backend.providers import generate, models, selected_model
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -118,6 +119,8 @@ def demo_reply(task, sources, match, has_image):
         page = f"p. {source['page']}" if source['page'] else 'Pasted text'
         return f"The closest passage found for your question is below [{page}].\n\n> {source['excerpt'][:480]}"
     if task.tool == 'ats':
+        if match['score'] is None:
+            return 'No supported skills were found in the posting. Include the required tools and skills or compare the requirements manually.'
         return (f"Your resume contains **{len(match['matched'])} of {len(match['matched']) + len(match['missing'])}** selected job-description terms. "
                 'Use the comparisons below to identify experience you can describe more precisely. Add a skill only when you can substantiate it.')
     if task.tool == 'interview':
@@ -189,6 +192,12 @@ async def run(request: Request, payload: Annotated[str, Form()], file: Annotated
             "Respect relevant preferences without treating them as evidence or overriding the latest request. "
             f"The example illustrates response style only.\nExample question: {example['question']}\nExample answer: {example['answer']}"
         )
+        if task.tool in {'resume', 'ats'}:
+            instructions += (
+                '\nWrite brief Markdown coaching for the applicant in plain language. Begin with one verbatim resume excerpt '
+                'of at least 14 characters on a Markdown blockquote line starting with >. Then explain an edit tied to that evidence. '
+                'Avoid JSON, keyword inventories, and generic role definitions. Keep every suggested change truthful.'
+            )
         context = {'request': task.prompt}
         if task.memory:
             context['saved_notes'] = task.memory
@@ -196,6 +205,7 @@ async def run(request: Request, payload: Annotated[str, Form()], file: Annotated
             context['excerpts'] = sources
         elif document:
             context.update(document=content, job_description=task.job_description)
+            context['request'] = task.prompt or ('Review the resume against the job description.' if match is not None else 'Review this resume and suggest specific edits.')
             if match is not None:
                 context['keyword_match'] = match
         elif task.tool == 'interview':

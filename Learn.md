@@ -5,10 +5,12 @@ Follow the [quick start](README.md#quick-start) to install dependencies. For fro
 | Path | Responsibility |
 | --- | --- |
 | `frontend/src` | React workspace, theme tokens, tool forms, and browser-local application storage |
-| `frontend/src/browser-tools.js` | Browser-only PDF parsing, passage retrieval, and ATS checks |
+| `frontend/src/browser-tools.js` | Browser-only PDF parsing, passage retrieval, and tool dispatch |
+| `frontend/src/career-review.js` | Local resume edits, ATS skill coverage, and resume excerpts |
 | `frontend/src/browser-ai.worker.js` | Lazy Transformers.js inference with a pinned open model |
 | `backend/main.py` | Input validation, routing, and demo responses |
-| `backend/documents.py` | Image and PDF validation, page-aware retrieval, and ATS scoring |
+| `backend/documents.py` | Image and PDF validation and page-aware retrieval |
+| `backend/career.py` | Server-side ATS scoring using the shared catalog |
 | `backend/providers.py` | Server-side Gemini and OpenAI adapters |
 | `backend/catalog.py` | Codeforces and Crossref API adapters |
 
@@ -31,11 +33,9 @@ The interview uses browser dictation, on-device text streaming, and optional rea
 
 [OpenAI Realtime](https://developers.openai.com/api/docs/guides/realtime-conversations) offers full-duplex audio over WebRTC, with voice-activity detection and support for interrupting playback. It would require provider credentials, send audio to the provider, and incur usage charges. The shipped turn-based approach keeps generated text on-device, works without credentials, and lets users review the dictation before submitting. The hosted voice provider comparison is based on published capabilities. Browser microphone behavior varies by platform.
 
-ATS Match reports keyword overlap for editing purposes.
-
 ### Coaching profiles
 
-The browser and FastAPI share [six coaching profiles](frontend/src/coach-profiles.json). Each profile gives the existing model task-specific guidance and a worked response example. AI Lens, PDF Q&A, and interviews can include relevant earlier turns. PDF follow-ups reuse the current document's extracted pages. Optional on-device ATS coaching explains the existing keyword score and uses resume evidence for editing suggestions. These profiles and retrieved notes are supplied at inference time.
+The browser and FastAPI share [six coaching profiles](frontend/src/coach-profiles.json). Each profile gives the selected model task-specific guidance and a worked example. AI Lens, PDF Q&A, and interviews can include relevant earlier turns. PDF follow-ups reuse the current document's extracted pages. Resume Analyzer and ATS Match use a browser-local review by default. The browser and API use the same [skill catalog](frontend/src/career-skills.json) for matching. A configured cloud model can add coaching to the local results.
 
 ## Run the checks
 

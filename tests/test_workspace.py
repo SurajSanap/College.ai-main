@@ -85,6 +85,19 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['match'], {'score': 33, 'matched': ['c++'], 'missing': ['c#', 'python']})
 
+    def test_ats_prioritizes_real_skills_and_ignores_employer_boilerplate(self):
+        post = ('About the team\nWe use AWS and Azure.\nRequired qualifications:\n'
+                'Python, model evaluation, and production deployments.\n'
+                'Preferred qualifications: K8s.\nBenefits:\nExcel workshop.')
+        response = self.run_tool({'tool': 'ats', 'content': 'Built an application in Python. Designed LLM evals.',
+                                  'job_description': post})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()['match'], {
+            'score': 50, 'matched': ['python', 'model evaluation'], 'missing': ['production deployment', 'kubernetes'],
+        })
+        unknown = self.run_tool({'tool': 'ats', 'content': 'We work as a team.', 'job_description': 'We are a team.'})
+        self.assertIsNone(unknown.json()['match']['score'])
+
     def test_models_never_expose_keys_and_missing_model_returns_clear_error(self):
         with patch.dict(os.environ, {'OPENAI_API_KEY': 'server-only-test-key', 'GEMINI_API_KEY': '', 'GOOGLE_API_KEY': ''}):
             response = self.client.get('/api/models')

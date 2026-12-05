@@ -73,13 +73,3 @@ def image_input(data):
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as error:
         raise HTTPException(422, 'Upload a valid PNG, JPEG, or WebP image.') from error
     return 'image/jpeg', output.getvalue()
-
-
-def match_resume(resume, description):
-    wanted = Counter(terms(description))
-    top = [word for word, _ in wanted.most_common(30)]
-    actual = set(terms(resume))
-    matched = [word for word in top if word in actual]
-    missing = [word for word in top if word not in actual]
-    score = round(100 * len(matched) / len(top)) if top else 0
-    return {'score': score, 'matched': matched, 'missing': missing}

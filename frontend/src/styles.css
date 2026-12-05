@@ -241,6 +241,18 @@ textarea { resize: vertical; min-height: 80px; }
 .keyword-groups, .source-list { display: grid; gap: 8px; margin-top: 15px; }
 .keyword-groups h3, .source-list h3 { font-size: 15px; margin-bottom: 4px; }
 .chips { display: flex; gap: 5px; flex-wrap: wrap; }
+.resume-review { display: grid; gap: 12px; }
+.resume-edit { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.resume-edit h3, .career-coaching h3 { margin-bottom: 7px; font-size: 15px; }
+.resume-edit p, .skill-evidence blockquote { color: var(--muted); font-size: 13px; line-height: 1.6; }
+.resume-edit blockquote, .skill-evidence blockquote { border-left: 2px solid var(--accent); padding-left: 10px; margin: 6px 0 8px; }
+.resume-edit blockquote { color: var(--text); font-size: 13px; line-height: 1.6; }
+.resume-rewrite { margin-top: 10px; padding: 9px 11px; border-radius: 8px; background: var(--surface); font-size: 12px; }
+.resume-rewrite p { color: var(--text); margin-top: 2px; }
+.skill-evidence { display: grid; gap: 4px; padding: 0; margin: 0; list-style: none; }
+.skill-evidence summary { width: fit-content; cursor: pointer; font-size: 13px; font-weight: 700; }
+.keyword-groups .chips + p { margin-top: 7px; }
+.career-coaching { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 12px; }
 .source-list details { border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; }
 .source-list summary { cursor: pointer; font-size: 13px; font-weight: 800; }
 .source-list summary span { color: var(--subtle); font-weight: 600; }
