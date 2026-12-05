@@ -1,0 +1,53 @@
+[
+  {
+    "document": "campus services",
+    "pages": [
+      "The observatory opens to the public on Thursday after 7 p.m. Visitors need an advance telescope reservation. A scheduled slot can be canceled online before the observing session.",
+      "Student transit passes are issued at the student union. A replacement for a lost card costs five dollars. The shuttle runs between the library and the student union every fifteen minutes.",
+      "The library's media desk lends laptop chargers and microphones. Borrowers can keep equipment for three hours. The media desk closes at six on Friday.",
+      "Students requesting additional time for examinations must contact the accessibility office. Submit requests at least ten working days before the examination. The office is in the science building.",
+      "Applications for guest parking permits are processed by campus security. Permits expire thirty days after issuance. Overnight parking is restricted to the north lot."
+    ],
+    "questions": [
+      { "question": "When and how do public visitors reserve a telescope?", "pages": [1] },
+      { "question": "Where can I get a new bus card if mine went missing?", "pages": [2] },
+      { "question": "Can I borrow a power adapter for my computer?", "pages": [3] },
+      { "question": "Whom should I tell if I need longer to finish a test?", "pages": [4] },
+      { "question": "How long are guest parking permits valid?", "pages": [5] }
+    ]
+  },
+  {
+    "document": "field biology notes",
+    "pages": [
+      "Seeds of the river willow are dispersed by wind and flowing water. Germination is greatest on open sandbanks shortly after a flood.",
+      "The black-capped chickadee stores food in hundreds of locations in autumn. It remembers these caches when food is scarce in winter.",
+      "Flood gauges record water depth every half hour at the southern station. A field worker calibrates the gauge monthly.",
+      "The eastern red bat roosts in leafy trees during summer. It migrates south before the first sustained cold weather.",
+      "The research team stores all photographs on an encrypted drive. Duplicate copies are kept in the field office."
+    ],
+    "questions": [
+      { "question": "How do river willow seeds travel to new sites?", "pages": [1] },
+      { "question": "Which animal hides meals to survive the coldest months?", "pages": [2] },
+      { "question": "What equipment measures the height of a river?", "pages": [3] },
+      { "question": "Does the eastern red bat leave before winter?", "pages": [4] },
+      { "question": "Where are backup images held?", "pages": [5] }
+    ]
+  },
+  {
+    "document": "student software handbook",
+    "pages": [
+      "Take a database backup before applying a schema migration. Test the recovery process on a staging database. Archive older backups after thirty days.",
+      "The application caches frequently requested public results for ten minutes to reduce repeated calls upstream. Private transcript responses use no-store.",
+      "A member can export job applications as JSON from the tracker. The archive contains company, role, link, and stage. The member can download a personal copy at any time.",
+      "Accessibility checks include keyboard navigation, visible focus, and reduced-motion settings. Test the main workflows using a screen reader.",
+      "Concurrent workers keep their API keys in environment secrets. Development uses sample keys. Rotate production secrets after a confirmed exposure."
+    ],
+    "questions": [
+      { "question": "What should I do before changing the database layout?", "pages": [1] },
+      { "question": "How long can public results stay cached?", "pages": [2] },
+      { "question": "Can I get a portable copy of my job tracker data?", "pages": [3] },
+      { "question": "How can someone move through controls without a mouse?", "pages": [4] },
+      { "question": "What should happen to credentials after a leak?", "pages": [5] }
+    ]
+  }
+]
