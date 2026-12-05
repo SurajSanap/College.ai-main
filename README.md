@@ -2,6 +2,8 @@
 
 College.ai is an open-source workspace for studying, research, interview practice, and job applications. It starts in **Porcelain**, a light theme, with **Endgame**, **Infinity War**, and **Doomsday** available in the theme picker. Press **Ctrl+K** or **⌘K** to open any tool.
 
+[**Open College.ai on GitHub Pages**](https://surajsanap.github.io/College.ai-main/). The public app runs on-device tools in your browser without an API key. Use the FastAPI setup below for optional cloud models.
+
 | Tool | What you can do |
 | --- | --- |
 | AI Lens | Chat in a scrollable conversation, save learning preferences, or attach an image with a configured cloud model. |
