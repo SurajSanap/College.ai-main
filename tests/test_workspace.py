@@ -49,6 +49,17 @@ class WorkspaceTests(unittest.TestCase):
         big = self.client.post('/api/run', content=b'x' * (MAX_BODY_BYTES + 1))
         self.assertEqual(big.status_code, 413)
 
+    def test_browser_retrieved_passages_keep_their_page_labels(self):
+        payload = {'tool': 'pdf', 'prompt': 'When does it open?', 'retrieved_sources': [
+            {'page': 8, 'excerpt': 'The observatory opens Thursday.'},
+        ]}
+        response = self.run_tool(payload)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn('[p. 8]', response.json()['answer'])
+        self.assertEqual(response.json()['sources'], payload['retrieved_sources'])
+        payload['retrieved_sources'][0]['page'] = 61
+        self.assertEqual(self.run_tool(payload).status_code, 422)
+
     def test_cross_site_pages_cannot_submit_model_requests(self):
         response = self.client.post('/api/run', headers={'Origin': 'https://example.org'}, data={
             'payload': json.dumps({'tool': 'lens', 'prompt': 'test'}),
